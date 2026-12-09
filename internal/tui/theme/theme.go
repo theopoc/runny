@@ -122,7 +122,7 @@ func (th *Theme) textStyles() TextStyles {
 		Strong:      base.Bold(true),
 		Muted:       base.Foreground(c.FgMuted),
 		Subtle:      base.Foreground(c.FgSubtle),
-		Disabled:    base.Foreground(c.FgSubtle).Faint(true),
+		Disabled:    base.Foreground(c.FgSubtle),
 		Placeholder: base.Foreground(c.FgSubtle).Italic(true),
 		Title:       base.Foreground(c.Accent).Bold(true),
 		TitleRest:   base.Foreground(c.FgMuted).Bold(true),
