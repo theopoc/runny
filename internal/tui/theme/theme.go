@@ -33,6 +33,14 @@ type Theme struct {
 	Color Colors
 	Sym   Symbols
 	Text  TextStyles
+
+	// fills holds the opening escape sequence of each painted surface; all
+	// are empty when the theme is not painted.
+	fills [surfaceCount]string
+	// lifts replaces, per surface, the foregrounds too faint to read on it.
+	lifts   [surfaceCount]*strings.Replacer
+	dimOpen string
+	pills   map[Tone]lipgloss.Style
 }
 
 // TextStyles are the typography roles. Attribute usage is fixed:
@@ -42,6 +50,10 @@ type Theme struct {
 //   - italic: placeholders and empty-state hints
 //   - underline: the active tab and, without color, search matches
 //   - reverse: the text cursor cell and, without 256 colors, selections
+//
+// Backgrounds are never set on ordinary text: surfaces are painted by the
+// components (see Surface), and only capsules (pills, chips, keycaps,
+// buttons) and selections carry a background of their own.
 //
 // On a dumb terminal or a pipe no attribute is emitted at all.
 type TextStyles struct {
@@ -67,6 +79,12 @@ type TextStyles struct {
 	Match       lipgloss.Style // search match
 	Cursor      lipgloss.Style // text cursor cell
 	TabActive   lipgloss.Style
+	Track       lipgloss.Style // meters and empty progress
+	Chip        lipgloss.Style // neutral capsule
+	Keycap      lipgloss.Style // shortcut key capsule, active tab label
+	TabKey      lipgloss.Style // shortcut of the active header tab
+	AppBadge    lipgloss.Style // the app name in the header
+	ButtonRest  lipgloss.Style // resting button on a modal
 }
 
 // New resolves a theme for the given options.
@@ -83,6 +101,7 @@ func New(opts Options) *Theme {
 		Sym:     symbolsFor(!opts.ASCII),
 	}
 	th.Text = th.textStyles()
+	th.buildSurfaces()
 	return th
 }
 
@@ -137,6 +156,28 @@ func (th *Theme) textStyles() TextStyles {
 		BorderError: base.Foreground(c.Error),
 		Cursor:      base.Reverse(true),
 		TabActive:   base.Foreground(c.Accent).Bold(true).Underline(true).UnderlineSpaces(true),
+	}
+	styles.Track = styles.Subtle
+	styles.Chip, styles.Keycap, styles.TabKey = styles.Muted, styles.Key, styles.Key
+	styles.AppBadge, styles.ButtonRest = styles.Title, styles.Muted
+	th.pills = nil
+	if th.Painted() {
+		styles.Track = base.Foreground(c.Track)
+		styles.Chip = base.Foreground(c.FgMuted).Background(c.SurfaceRaised)
+		styles.Keycap = base.Foreground(c.OnSurface).Background(c.SurfaceRaised).Bold(true)
+		styles.TabKey = base.Foreground(c.Accent).Background(c.SurfaceRaised).Bold(true)
+		styles.AppBadge = base.Foreground(c.OnSelection).Background(c.Accent).Bold(true)
+		styles.ButtonRest = base.Foreground(c.FgMuted).Background(c.SurfaceHigh)
+		th.pills = map[Tone]lipgloss.Style{
+			ToneNeutral: base.Foreground(c.FgMuted).Background(c.TintNeutral),
+			ToneMuted:   base.Foreground(c.FgMuted).Background(c.TintNeutral),
+			ToneSubtle:  base.Foreground(c.FgMuted).Background(c.TintNeutral),
+			ToneAccent:  base.Foreground(c.Accent).Background(c.TintAccent),
+			ToneSuccess: base.Foreground(c.Success).Background(c.TintSuccess),
+			ToneWarning: base.Foreground(c.Warning).Background(c.TintWarning),
+			ToneError:   base.Foreground(c.Error).Background(c.TintError),
+			ToneInfo:    base.Foreground(c.Info).Background(c.TintInfo),
+		}
 	}
 	if th.hasFills() {
 		styles.Selection = base.Foreground(c.OnSelection).Background(c.Selection).Bold(true)

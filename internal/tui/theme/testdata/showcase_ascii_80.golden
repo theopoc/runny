@@ -4,6 +4,13 @@ Color tokens
   fg | fg.muted | fg.subtle | border | border.focus | accent
   success | warning | error | info |  selection  |  danger  | match
 
+Surfaces: card, well, raised, high, current row
+  card: bars and cards
+  well: output, details, inputs
+  raised: modals, keycaps, chips  faint text is lifted
+  high: resting buttons on a modal
+  current row of a list  muted text is lifted
+
 Typography
   bold: titles, keys, statuses | faint: disabled | italic: placeholders
   underline: active tab | reverse: cursor cell
@@ -11,13 +18,28 @@ Typography
 Symbols
   + success  x failure  ! warning  > sent
   * running  . queued  o idle  - skipped  / cancelled
-  > cursor  [x] [-] [ ] checkbox  + - fold  * on  o off  # locked
+  > cursor  x - o checkbox  + - fold  > prompt  | current  * on  o off  # locked
   ^ v ^v scroll  - all visible  ... truncated  - empty  | separator
 
 Header / status bar
  command: pnpm test | targets: 3/4 selected
  * 1 running | . 1 queued | + 2 ok | x 1 failed | - workers set to 4   follow:on
  x no selected targets; press a to select all
+
+Screen header, progress, counters
+ runny  1 Run  2 History  3 Options                                 ~/work/acme
+ > pnpm test                                            parallel | workers auto
+================================================================================
+| 1 running | + 5 ok | x 2 failed | / 1 cancelled | . 2 queued        3s elapsed
+  meter: ##     #####  ######  keycap: [enter] [?]  value: auto o off
+ / pack
+ / re:[
+
+Panel: card with meta and aside, well
++- > Targets  8 of 10 ----- / filter -+  +- Output  apps/web  failed ----------+
+|                                     |  |                                     |
+| a card on the surface               |  | a recessed well                     |
++-------------------------------------+  +-------------------------------------+
 
 Panel: normal, focus
 +- Normal ----------------------------+  +- > Focus ---------------------------+
@@ -31,11 +53,11 @@ Panel: disabled, error
 
 Selectable list
 +- > Tasks --------------------------------------------------------------------+
-|   [x] normal row                                                             |
-| > [x] selected row (cursor)                                                  |
-|   [-] partially checked row                                                  |
-|   [ ] disabled row                                                           |
-|   [ ] a row with a very long label that is truncated with an ellipsis bec... |
+|   x normal row                                                               |
+| > x selected row (cursor)                                                    |
+|   - partially checked row                                                    |
+|   o disabled row                                                             |
+|   o a row with a very long label that is truncated with an ellipsis becau... |
 +------------------------------------------------------------------------------+
 
 Table
@@ -65,12 +87,12 @@ Tabs
   1 Execution  2 Logging  3 Display
 
 Modal / confirm
-+- > Rerun failed -------------------+  +-----------------+
-| 2 failed target(s) will run again. |  |   Quit runny?   |
-| command pnpm test                  |  | [ Yes ]  [ No ] |
-|                                    |  +-----------------+
-| [ y Confirm ]  [ n Cancel ]        |
-+------------------------------------+
++- > Rerun failed -----------------+  +- Quit runny? ----------------+
+| 2 failed targets will run again. |  | 3 targets are still running. |
+| command pnpm test                |  |                              |
+|                                  |  |    [ y Quit ]  [ n Stay ]    |
+|    [ y Rerun ]  [ n Cancel ]     |  +------------------------------+
++----------------------------------+
 
 Toast / notification
 +-----------------------+  +---------------------+  +-------------------+

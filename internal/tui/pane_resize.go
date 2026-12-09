@@ -1,17 +1,15 @@
 package tui
 
 import (
-	"strings"
-
 	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 const (
-	defaultPanelSplitNumerator   = 42
+	defaultPanelSplitNumerator   = 46
 	defaultPanelSplitDenominator = 100
 	minimumTasksPanelWidth       = 36
 	minimumOutputPanelWidth      = 32
-	panelLayoutOverhead          = 4
+	panelLayoutOverhead          = theme.Space2
 )
 
 func panelWidths(width, splitWidth, splitBasis int) (leftWidth, rightWidth int) {
@@ -37,7 +35,7 @@ func (m Model) paneDividerAt(x, y int) bool {
 		return false
 	}
 	panelHeight, leftWidth, _ := m.panelDimensions(m.Width, m.Height)
-	panelTop := strings.Count(m.renderPanelPrefix(m.Width), "\n")
+	panelTop := m.panelTop()
 	separatorWidth := theme.Space2
 	return x >= leftWidth && x < leftWidth+separatorWidth && y >= panelTop && y < panelTop+panelHeight
 }

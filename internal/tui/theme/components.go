@@ -21,19 +21,25 @@ const (
 
 // ---------------------------------------------------------------- Panel ---
 
-// Panel is a titled, bordered box with one cell of horizontal padding. Rows
-// are already rendered; each is truncated or padded to the content width.
+// Panel is a titled card. On a painted theme it is a flat surface with its
+// title on the first line; otherwise it is a bordered box with the title in
+// the border. Both forms have the same chrome, so layouts never depend on the
+// form. Rows are already rendered; each is truncated or padded to the content
+// width.
 type Panel struct {
 	Title  string
+	Meta   string // rendered; follows the title
+	Aside  string // rendered; flush right on the title line
 	Rows   []string
 	Width  int   // outer width, minimum 5
 	Height int   // outer height; 0 fits the rows
 	State  State // Normal, Focus, Disabled or Error
+	Well   bool  // recessed surface, for content rather than controls
 }
 
 // PanelChrome is the number of cells a panel adds around its content on each
-// axis: one border and one padding cell per side horizontally, one border per
-// side vertically.
+// axis: two cells per side horizontally (border and padding, or padding
+// alone), and the title line plus the closing line vertically.
 const (
 	PanelChromeWidth  = 2 * (1 + Space1)
 	PanelChromeHeight = 2
@@ -47,6 +53,9 @@ func (th *Theme) Panel(p Panel) []string {
 		height = len(p.Rows) + PanelChromeHeight
 	}
 	height = max(height, PanelChromeHeight+1)
+	if th.Painted() {
+		return th.card(p, width, height)
+	}
 	border, titleStyle := th.panelStyles(p.State)
 	sym := th.Sym
 
@@ -61,12 +70,20 @@ func (th *Theme) Panel(p Panel) []string {
 		if p.State == StateFocus && !th.HasColor() {
 			title = sym.Focus + " " + title
 		}
-		title = th.Truncate(title, titleWidth)
+		title = titleStyle.Render(th.Truncate(title, titleWidth))
+		if p.Meta != "" && ansi.StringWidth(title)+Space2+ansi.StringWidth(p.Meta) <= titleWidth {
+			title += Gap(Space2) + p.Meta
+		}
 		used := 1 + Space1 + ansi.StringWidth(title) + Space1
+		aside := ""
+		if p.Aside != "" && used+ansi.StringWidth(p.Aside)+2*Space1+2 <= fill {
+			aside = Gap(Space1) + p.Aside + Gap(Space1) + border.Render(sym.Horizontal)
+		}
 		lines = append(lines,
 			border.Render(sym.TopLeft+sym.Horizontal)+
-				Gap(Space1)+titleStyle.Render(title)+Gap(Space1)+
-				border.Render(strings.Repeat(sym.Horizontal, max(0, fill-used))+sym.TopRight))
+				Gap(Space1)+title+Gap(Space1)+
+				border.Render(strings.Repeat(sym.Horizontal, max(0, fill-used-ansi.StringWidth(aside))))+
+				aside+border.Render(sym.TopRight))
 	}
 	contentWidth := width - PanelChromeWidth
 	side := border.Render(sym.Vertical)
@@ -84,6 +101,63 @@ func (th *Theme) Panel(p Panel) []string {
 	return lines
 }
 
+// card renders a panel as a flat surface: the title line, the rows and one
+// closing line. The current row of a list runs edge to edge, with the cursor
+// bar on the card's first cell.
+func (th *Theme) card(p Panel, width, height int) []string {
+	surface := SurfaceCard
+	if p.Well {
+		surface = SurfaceWell
+	}
+	contentWidth := width - PanelChromeWidth
+	pad := Gap(PanelChromeWidth / 2)
+	lines := make([]string, 0, height)
+	if p.Title == "" {
+		lines = append(lines, th.On(surface, "", width))
+	} else {
+		title := th.cardTitleStyle(p.State).Render(th.Truncate(strings.ToUpper(p.Title), contentWidth))
+		if p.Meta != "" && ansi.StringWidth(title)+Space2+ansi.StringWidth(p.Meta) <= contentWidth {
+			title += Gap(Space2) + p.Meta
+		}
+		lines = append(lines, th.On(surface, pad+th.Between(title, p.Aside, contentWidth), width))
+	}
+	for i := 0; i < height-PanelChromeHeight; i++ {
+		row := ""
+		if i < len(p.Rows) {
+			row = p.Rows[i]
+		}
+		if p.State == StateDisabled {
+			row = th.Text.Disabled.Render(ansi.Strip(row))
+		}
+		lines = append(lines, th.On(surface, th.bleed(row, contentWidth), width))
+	}
+	return append(lines, th.On(surface, "", width))
+}
+
+// bleed pads a content row to the full width of its card. The current row of
+// a list runs edge to edge, with the cursor bar on the card's first cell.
+func (th *Theme) bleed(row string, contentWidth int) string {
+	pad := Gap(PanelChromeWidth / 2)
+	if open := th.fills[surfaceCursor]; open != "" && strings.HasPrefix(row, open) {
+		return th.paint(th.Text.Accent.Render(th.Sym.CursorBar)+Gap(Space1), surfaceCursor) +
+			th.Fit(row, contentWidth) + th.paint(pad, surfaceCursor)
+	}
+	return pad + th.Fit(row, contentWidth)
+}
+
+func (th *Theme) cardTitleStyle(state State) lipgloss.Style {
+	switch state {
+	case StateFocus, StateSelected:
+		return th.Text.Title
+	case StateError:
+		return th.Tone(ToneError, true)
+	case StateDisabled:
+		return th.Text.Disabled
+	default:
+		return th.Text.Subtle.Bold(true)
+	}
+}
+
 func (th *Theme) panelStyles(state State) (border, title lipgloss.Style) {
 	switch state {
 	case StateFocus, StateSelected:
@@ -99,10 +173,11 @@ func (th *Theme) panelStyles(state State) (border, title lipgloss.Style) {
 
 // ---------------------------------------------------------------- Modal ---
 
-// Modal is a floating panel. It always renders focused; Danger switches it to
-// the error border.
+// Modal is a floating box: a raised surface on a painted theme, a focused
+// bordered panel otherwise. Danger marks a destructive confirmation.
 type Modal struct {
 	Title  string
+	Aside  string // rendered; flush right on the title line
 	Rows   []string
 	Width  int  // available width
 	Outer  int  // exact outer width; overrides Width and Fit
@@ -126,7 +201,7 @@ func ModalWidth(available int) int {
 func (th *Theme) Modal(m Modal) []string {
 	width := ModalWidth(m.Width)
 	if m.Fit {
-		width = ansi.StringWidth(m.Title) + PanelChromeWidth + 2
+		width = ansi.StringWidth(m.Title) + ansi.StringWidth(m.Aside) + PanelChromeWidth + 2
 		for _, row := range m.Rows {
 			width = max(width, ansi.StringWidth(row)+PanelChromeWidth)
 		}
@@ -139,7 +214,51 @@ func (th *Theme) Modal(m Modal) []string {
 	if m.Danger {
 		state = StateError
 	}
-	return th.Panel(Panel{Title: m.Title, Rows: m.Rows, Width: width, Height: m.Height, State: state})
+	if th.Painted() {
+		return th.sheet(m, width)
+	}
+	return th.Panel(Panel{Title: m.Title, Aside: m.Aside, Rows: m.Rows, Width: width, Height: m.Height, State: state})
+}
+
+// ModalChromeHeight is the number of lines a modal adds around its rows.
+func (th *Theme) ModalChromeHeight(titled bool) int {
+	switch {
+	case !th.Painted():
+		return PanelChromeHeight
+	case titled:
+		return 4
+	default:
+		return 2
+	}
+}
+
+// sheet renders a modal as a raised surface: a blank line, the title, a blank
+// line, the rows and a closing blank line.
+func (th *Theme) sheet(m Modal, width int) []string {
+	width = max(width, PanelChromeWidth+1)
+	contentWidth := width - PanelChromeWidth
+	chrome := th.ModalChromeHeight(m.Title != "")
+	rows := m.Rows
+	if m.Height > 0 {
+		rows = rows[:min(len(rows), max(0, m.Height-chrome))]
+	}
+	blank := th.On(SurfaceRaised, "", width)
+	lines := []string{blank}
+	if m.Title != "" {
+		style := th.Text.Strong
+		if m.Danger {
+			style = th.Tone(ToneError, true)
+		}
+		title := Gap(PanelChromeWidth/2) + th.Between(style.Render(m.Title), m.Aside, contentWidth)
+		lines = append(lines, th.On(SurfaceRaised, title, width), blank)
+	}
+	for _, row := range rows {
+		lines = append(lines, th.On(SurfaceRaised, th.bleed(row, contentWidth), width))
+	}
+	for m.Height > 0 && len(lines) < m.Height-1 {
+		lines = append(lines, blank)
+	}
+	return append(lines, blank)
 }
 
 // ClipRows keeps rows within height lines, replacing the last visible one
@@ -159,9 +278,24 @@ func (th *Theme) ClipRows(rows []string, height int) []string {
 func (th *Theme) Dim(block string) string {
 	lines := strings.Split(block, "\n")
 	for i, line := range lines {
-		lines[i] = th.Text.Disabled.Render(ansi.Strip(line))
+		if th.Painted() {
+			lines[i] = th.dimPainted(line)
+		} else {
+			lines[i] = th.Text.Disabled.Render(ansi.Strip(line))
+		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// splice replaces overlayWidth cells of line, starting at column left, with
+// overlay. Styles never leak across the three parts.
+func splice(line, overlay string, left, overlayWidth, width int) string {
+	// Plain text has no style to contain.
+	reset := sgrReset
+	if !strings.Contains(line, "\x1b") && !strings.Contains(overlay, "\x1b") {
+		reset = ""
+	}
+	return ansi.Cut(line, 0, left) + reset + overlay + reset + ansi.Cut(line, left+overlayWidth, width)
 }
 
 // --------------------------------------------------------------- Layout ---
@@ -184,8 +318,7 @@ func Overlay(background, overlay string, width int) string {
 		if row >= len(backgroundLines) {
 			break
 		}
-		line := PadRight(backgroundLines[row], width)
-		backgroundLines[row] = ansi.Cut(line, 0, left) + overlayLine + ansi.Cut(line, left+overlayWidth, width)
+		backgroundLines[row] = splice(PadRight(backgroundLines[row], width), PadRight(overlayLine, overlayWidth), left, overlayWidth, width)
 	}
 	return strings.Join(backgroundLines, "\n")
 }
@@ -209,8 +342,7 @@ func OverlayCorner(background, overlay []string, right, bottom int) []string {
 		if row >= len(result) {
 			break
 		}
-		line := PadRight(result[row], width)
-		result[row] = ansi.Cut(line, 0, left) + overlayRow + ansi.Cut(line, left+overlayWidth, width)
+		result[row] = splice(PadRight(result[row], width), PadRight(overlayRow, overlayWidth), left, overlayWidth, width)
 	}
 	return result
 }
@@ -292,8 +424,20 @@ func (th *Theme) Badge(tone Tone, strong bool, symbol, label string) string {
 
 // ----------------------------------------------------------------- List ---
 
-// CursorPrefix returns the two-cell gutter of a list row.
+// Gutter is the width of the cursor gutter of a list row. A painted theme
+// marks the current row with its fill, so it needs no gutter.
+func (th *Theme) Gutter() int {
+	if th.Painted() {
+		return Space0
+	}
+	return Space2
+}
+
+// CursorPrefix returns the gutter of a list row, Gutter cells wide.
 func (th *Theme) CursorPrefix(current bool) string {
+	if th.Painted() {
+		return ""
+	}
 	if current {
 		return th.Sym.Cursor + Gap(Space1)
 	}
@@ -307,6 +451,10 @@ func (th *Theme) CursorPrefix(current bool) string {
 func (th *Theme) ListRow(text string, width int, state State) string {
 	switch state {
 	case StateSelected:
+		if th.Painted() {
+			// The current row keeps the colors of its cells.
+			return th.paint(th.Fit(text, width), surfaceCursor)
+		}
 		return th.fill(th.Fit(text, width))
 	case StateFocus:
 		return th.Text.Title.Render(th.Fit(ansi.Strip(text), width))
@@ -317,6 +465,15 @@ func (th *Theme) ListRow(text string, width int, state State) string {
 	default:
 		return th.Fit(text, width)
 	}
+}
+
+// SplitRow renders the current row of a list whose right part keeps its own
+// colors: left is fitted to leftWidth and marked as current, right follows.
+func (th *Theme) SplitRow(left string, leftWidth int, right string) string {
+	if th.Painted() {
+		return th.paint(th.Fit(left, leftWidth)+right, surfaceCursor)
+	}
+	return th.fill(th.Fit(left, leftWidth)) + right
 }
 
 // fill renders text with the selection style. Every other style is dropped so
@@ -367,16 +524,13 @@ type Table struct {
 	Width   int
 }
 
-// TableGutter is the width of the cursor gutter before the first column.
-const TableGutter = Space2
-
 // TableHeader renders the header line of a table.
 func (th *Theme) TableHeader(columns []Column, width int) string {
 	cells := make([]string, len(columns))
 	for i, column := range columns {
 		cells[i] = column.Title
 	}
-	return th.Text.TitleRest.Render(th.Truncate(Gap(TableGutter)+th.tableLine(columns, cells, width), width))
+	return th.Text.TitleRest.Render(th.Truncate(Gap(th.Gutter())+th.tableLine(columns, cells, width), width))
 }
 
 // TableRow renders one table row at exactly width cells.
@@ -399,7 +553,7 @@ func (th *Theme) Table(t Table) []string {
 }
 
 func (th *Theme) tableLine(columns []Column, cells []string, width int) string {
-	fixed := TableGutter
+	fixed := th.Gutter()
 	for i, column := range columns {
 		fixed += column.Width
 		if i > 0 {
@@ -477,10 +631,23 @@ func (th *Theme) Input(title, value string, width int, state State) []string {
 
 // --------------------------------------------------------------- Button ---
 
-// Button renders an action as "[ label ]". The focused button is filled with
-// the selection style, or the danger style when danger is set.
+// Button renders an action as "[ label ]", or as a capsule on a painted
+// theme. The focused button is filled with the selection style, or the danger
+// style when danger is set.
 func (th *Theme) Button(label string, state State, danger bool) string {
 	inner := Gap(Space1) + label + Gap(Space1)
+	if th.Painted() {
+		switch {
+		case state == StateDisabled:
+			return th.Text.Disabled.Render(inner)
+		case state != StateFocus && state != StateSelected:
+			return th.Text.ButtonRest.Render(inner)
+		case danger:
+			return th.Text.Danger.Render(inner)
+		default:
+			return th.Text.Selection.Render(inner)
+		}
+	}
 	switch state {
 	case StateFocus, StateSelected:
 		if th.plain() {
@@ -510,13 +677,22 @@ func Buttons(buttons ...string) string {
 func (th *Theme) Tabs(labels []string, active int) string {
 	tabs := make([]string, len(labels))
 	for i, label := range labels {
-		if i == active && th.plain() {
+		if th.Painted() {
+			style := th.Text.Muted
+			if i == active {
+				style = th.Text.Keycap
+			}
+			tabs[i] = style.Render(Gap(Space1) + label + Gap(Space1))
+		} else if i == active && th.plain() {
 			tabs[i] = "[" + label + "]"
 		} else if i == active {
 			tabs[i] = th.Text.TabActive.Render(label)
 		} else {
 			tabs[i] = th.Text.Muted.Render(label)
 		}
+	}
+	if th.Painted() {
+		return strings.Join(tabs, Gap(Space1))
 	}
 	return strings.Join(tabs, Gap(Space2))
 }
@@ -532,6 +708,10 @@ func (th *Theme) Toast(tone Tone, symbol, text string, maxWidth int) []string {
 	sym := th.Sym
 	fill := strings.Repeat(sym.Horizontal, width-2)
 	label = th.Fit(label, width-PanelChromeWidth)
+	if th.Painted() {
+		blank := th.On(SurfaceRaised, "", width)
+		return []string{blank, th.On(SurfaceRaised, Gap(PanelChromeWidth/2)+style.Render(label), width), blank}
+	}
 	return []string{
 		style.Render(sym.TopLeft + fill + sym.TopRight),
 		style.Render(sym.Vertical) + Gap(Space1) + style.Render(label) + Gap(Space1) + style.Render(sym.Vertical),
@@ -602,7 +782,8 @@ func (th *Theme) KeyHint(key, label string) string {
 	return th.Text.Key.Render(key) + Gap(Space1) + th.Text.Muted.Render(label)
 }
 
-// KeyToken returns a shortcut key as shown in the help bar.
+// KeyToken returns a shortcut key as shown in the help bar without painted
+// surfaces. A keycap takes the same number of cells.
 func KeyToken(key string) string {
 	return "[" + key + "]"
 }
@@ -630,7 +811,7 @@ func HelpBarWidth(hints []Hint) int {
 // are shortened first; keys are never truncated.
 func (th *Theme) HelpBar(hints []Hint, width int) string {
 	if len(hints) == 0 {
-		return Gap(width)
+		return th.On(SurfaceCard, "", width)
 	}
 	labelWidths := fitHintLabels(hints, width)
 	var b strings.Builder
@@ -640,7 +821,7 @@ func (th *Theme) HelpBar(hints []Hint, width int) string {
 			b.WriteString(Gap(Space2))
 		}
 		if hint.Key != "" {
-			b.WriteString(th.Text.Key.Render(KeyToken(hint.Key)))
+			b.WriteString(th.Keycap(hint.Key))
 		}
 		label := th.Truncate(hint.Label, labelWidths[i])
 		if label != "" {
@@ -650,7 +831,7 @@ func (th *Theme) HelpBar(hints []Hint, width int) string {
 			b.WriteString(th.Text.Muted.Render(label))
 		}
 	}
-	return th.Fit(b.String(), width)
+	return th.On(SurfaceCard, b.String(), width)
 }
 
 func fitHintLabels(hints []Hint, width int) []int {

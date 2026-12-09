@@ -101,8 +101,12 @@ func (m Model) outputContentRect() (outputRect, bool) {
 		panelX = 0
 		panelWidth = m.singlePanelWidth(m.Width)
 	}
-	panelTop := strings.Count(m.renderPanelPrefix(m.Width), "\n")
-	return outputRect{x: panelX + 2, y: panelTop + 1, width: max(1, panelWidth-4), height: max(1, panelHeight-2)}, true
+	return outputRect{
+		x:      panelX + theme.PanelChromeWidth/2,
+		y:      m.panelTop() + outputHeadRows,
+		width:  max(1, panelWidth-theme.PanelChromeWidth),
+		height: max(1, panelHeight-outputChromeRows),
+	}, true
 }
 
 func (m Model) newOutputSelection() (outputSelection, bool) {

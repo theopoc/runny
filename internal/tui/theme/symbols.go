@@ -16,8 +16,11 @@ type Symbols struct {
 
 	// Controls
 	Cursor    string // › current row
-	Selected  string // ● checked box content
-	Partial   string // - partially checked box content
+	CursorBar string // ▌ current row, on a painted surface
+	Prompt    string // ❯ command prompt
+	Checked   string // ◆ target will run
+	Unchecked string // ◇ target will not run
+	Mixed     string // ◈ some children will run
 	On        string // ● toggle on
 	Off       string // ○ toggle off
 	Locked    string // ◇ toggle unavailable
@@ -40,6 +43,7 @@ type Symbols struct {
 
 	// Progress bar
 	BarFull, BarEmpty string
+	Meter             string // ▇ one cell of a duration meter
 
 	Spinner []string
 }
@@ -47,26 +51,28 @@ type Symbols struct {
 var unicodeSymbols = Symbols{
 	Success: "✓", Failure: "✗", Warning: "⚠", Running: "●", Queued: "◌",
 	Idle: "○", Skipped: "–", Cancelled: "⊘", Sent: "↗",
-	Cursor: "›", Selected: "●", Partial: "-", On: "●", Off: "○", Locked: "◇",
+	Cursor: "›", CursorBar: "▌", Prompt: "❯", Checked: "◆", Unchecked: "◇", Mixed: "◈",
+	On: "●", Off: "○", Locked: "◇",
 	Collapsed: "▸", Expanded: "▾", Focus: "▸",
 	Ellipsis: "…", Separator: "·", Dash: "—", Bullet: "•",
 	Up: "↑", Down: "↓", UpDown: "↕",
 	TopLeft: "╭", TopRight: "╮", BottomLeft: "╰", BottomRight: "╯",
 	Horizontal: "─", Vertical: "│",
-	BarFull: "━", BarEmpty: "─",
+	BarFull: "━", BarEmpty: "─", Meter: "▇",
 	Spinner: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
 }
 
 var asciiSymbols = Symbols{
 	Success: "+", Failure: "x", Warning: "!", Running: "*", Queued: ".",
 	Idle: "o", Skipped: "-", Cancelled: "/", Sent: ">",
-	Cursor: ">", Selected: "x", Partial: "-", On: "*", Off: "o", Locked: "#",
+	Cursor: ">", CursorBar: "|", Prompt: ">", Checked: "x", Unchecked: "o", Mixed: "-",
+	On: "*", Off: "o", Locked: "#",
 	Collapsed: "+", Expanded: "-", Focus: ">",
 	Ellipsis: "...", Separator: "|", Dash: "-", Bullet: "-",
 	Up: "^", Down: "v", UpDown: "^v",
 	TopLeft: "+", TopRight: "+", BottomLeft: "+", BottomRight: "+",
 	Horizontal: "-", Vertical: "|",
-	BarFull: "=", BarEmpty: "-",
+	BarFull: "=", BarEmpty: "-", Meter: "#",
 	Spinner: []string{"|", "/", "-", "\\"},
 }
 
@@ -86,15 +92,15 @@ func (s Symbols) Sep() string {
 	return " " + s.Separator + " "
 }
 
-// Checkbox returns the bracketed selection box for a list row.
+// Checkbox returns the selection mark of a list row.
 func (s Symbols) Checkbox(selected, partial bool) string {
 	switch {
 	case selected:
-		return "[" + s.Selected + "]"
+		return s.Checked
 	case partial:
-		return "[" + s.Partial + "]"
+		return s.Mixed
 	default:
-		return "[ ]"
+		return s.Unchecked
 	}
 }
 

@@ -33,6 +33,9 @@ func runProgram(ctx context.Context, opts Options) error {
 			return runtime.Start(ctx, spec)
 		}
 	}
+	if opts.Dir == "" {
+		opts.Dir, _ = os.Getwd()
+	}
 	if opts.Theme == nil {
 		environ := os.Environ()
 		opts.Theme = theme.New(theme.Options{

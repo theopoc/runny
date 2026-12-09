@@ -19,19 +19,19 @@ func (m Model) statusView(status core.Status) statusView {
 	sym := m.th.Sym
 	switch status {
 	case core.StatusQueued:
-		return statusView{theme.ToneInfo, false, sym.Queued, "queued"}
+		return statusView{theme.ToneSubtle, false, sym.Queued, "queued"}
 	case core.StatusRunning:
-		return statusView{theme.ToneWarning, true, sym.Running, "running"}
+		return statusView{theme.ToneInfo, true, sym.Running, "running"}
 	case core.StatusSucceeded:
 		return statusView{theme.ToneSuccess, true, sym.Success, "ok"}
 	case core.StatusFailed:
 		return statusView{theme.ToneError, true, sym.Failure, "failed"}
 	case core.StatusCancelled:
-		return statusView{theme.ToneNeutral, false, sym.Cancelled, "cancelled"}
+		return statusView{theme.ToneWarning, false, sym.Cancelled, "cancelled"}
 	case core.StatusSkipped:
-		return statusView{theme.ToneMuted, false, sym.Skipped, "skipped"}
+		return statusView{theme.ToneSubtle, false, sym.Skipped, "skipped"}
 	case core.StatusIdle, "":
-		return statusView{theme.ToneMuted, false, sym.Idle, "idle"}
+		return statusView{theme.ToneSubtle, false, sym.Idle, "idle"}
 	default:
 		return statusView{theme.ToneNeutral, false, "", string(status)}
 	}

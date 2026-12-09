@@ -348,7 +348,13 @@ func TestOutputSelectionRendersHighlightAndTransientToastWithoutBackgroundChrome
 		"error":   clipboardFailed,
 	} {
 		model.showCopyToast(status)
-		if toast := strings.Join(model.renderCopyToast(80), "\n"); toast == "" || containsANSIBackground(toast) {
+		if toast := strings.Join(model.renderCopyToast(80), "\n"); toast == "" || !containsANSIBackground(toast) {
+			t.Fatalf("%s toast should sit on a raised surface: %q", name, toast)
+		}
+		// Below 256 colors the toast keeps the inherited background.
+		legacy := model
+		legacy.th = ansi16Theme()
+		if toast := strings.Join(legacy.renderCopyToast(80), "\n"); toast == "" || containsANSIBackground(toast) {
 			t.Fatalf("%s toast should render on the inherited background: %q", name, toast)
 		}
 	}

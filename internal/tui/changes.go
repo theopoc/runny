@@ -164,22 +164,22 @@ func (m Model) changeTaskHeader(width int) string {
 func (m Model) renderChangeTargetRow(left string, target core.Target, status core.Status, active bool, width int) string {
 	c := changesLayout(width, m.changeWidth())
 	gap := theme.Gap(theme.Space2)
-	if active {
-		left = m.th.ListRow(left, c.left+theme.Space2, theme.StateSelected)
-	} else {
-		left = m.th.Fit(left, c.left) + gap
-	}
 	statusText := m.renderRowStatus(status)
 	if c.status == 1 {
 		statusText = m.compactStatus(status)
 	}
-	line := left + statusText
+	line := statusText
 	text := changeText(m.Changes[target.ID], status)
 	if c.time > 0 {
 		line += theme.Gap(theme.Space1) + m.renderRowTime(target.ID, status)
 	}
 	if !c.continued {
 		line += gap + theme.PadLeft(m.styleChanges(text), c.changes)
+	}
+	if active {
+		line = m.th.SplitRow(left, c.left+theme.Space2, line)
+	} else {
+		line = m.th.Fit(left, c.left) + gap + line
 	}
 	rows := []string{line}
 	if c.continued {

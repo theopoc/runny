@@ -46,6 +46,12 @@ func monochromeTheme() *theme.Theme {
 	return theme.New(theme.Options{Mode: theme.Dark, Profile: colorprofile.ASCII})
 }
 
+// ansi16Theme is the theme of a 16-color terminal: no surface is painted, so
+// screens fall back to borders, bracketed keys and reverse video.
+func ansi16Theme() *theme.Theme {
+	return theme.New(theme.Options{Mode: theme.Dark, Profile: colorprofile.ANSI})
+}
+
 // readGolden returns the golden file at path. With UPDATE_GOLDEN=1 it first
 // rewrites the file with got.
 func readGolden(path, got string) ([]byte, error) {
@@ -74,4 +80,25 @@ func commandMsg[T tea.Msg](cmd tea.Cmd) tea.Msg {
 		}
 	}
 	return nil
+}
+
+// commandBarView renders the command bar, which holds the command editor.
+func commandBarView(m Model, width int) string {
+	return strings.Join(m.renderCommandBar(width), "\n")
+}
+
+// historyView renders the History view without the footer.
+func historyView(m Model, width, height int) string {
+	return strings.Join(m.renderHistoryView(width, height), "\n")
+}
+
+// optionsView renders the Options view without the footer.
+func optionsView(m Model, width, height int) string {
+	m.ShowOptions = true
+	return strings.Join(m.renderOptionsView(width, height), "\n")
+}
+
+// firstTargetY is the screen row of the first target of the targets card.
+func firstTargetY(m Model) int {
+	return m.panelTop() + 1 + m.directoryHeadRows()
 }

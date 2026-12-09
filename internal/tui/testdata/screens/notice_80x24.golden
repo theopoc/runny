@@ -1,24 +1,24 @@
- cmd: pnpm test · 3/4 selected · parallel/auto
-╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
-│ DIRECTORY                                                STATUS         TIME │
-│ showing 1-4 of 4 •                                                           │
-│ › [●] ▾ api                                              ✓ ok              — │
-│   [●]     api/cmd                                        ✗ failed          — │
-│   [ ]   web                                              ○ idle            — │
-│   [●]   worker                                           ⊘ cancelled       — │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
- ●0 · ◌0 · ✓1 · ✗1 · • selected 3 target(s)                            follow:on
- [R] Failed  [space] Sel  [f/r/o]  [O] Op  [tab] Out  [?] Help  [q] Quit
+ runny   1 Run  2 History  3 Options                                         ?
+ ❯ pnpm test                           parallel   workers auto   fail-fast off
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✓ 1 ok   ✗ 1 failed   ⊘ 1 cancelled                      • selected 3 target(s)
+  TARGETS  3 of 4                                                     / filter
+
+▌ ◆ ▾ api                                           ✓ ok              —
+  ◆     api/cmd                                     ✗ failed          —
+  ◇   web                                           ○ idle            —
+  ◆   worker                                        ⊘ cancelled       —
+
+
+
+
+
+
+
+
+
+
+
+
+
+  R  failed   enter  run   space  sel   tab  out   ?  help   q  quit

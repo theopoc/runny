@@ -262,97 +262,143 @@ func (m *Model) clearConfirmedRun() {
 	m.confirmRunTargets = nil
 }
 
-// History modal layout. On wide terminals the run list and its details sit
-// side by side; the list takes historyListShare percent of the content.
+// History view layout. On wide terminals the list and its details sit side
+// by side; the list takes historyListShare percent of the width.
 const (
-	historyWideWidth     = 120
-	historyModalMaxWidth = 136
-	historySplitWidth    = 112
-	historyListShare     = 46
+	historySplitWidth = 100
+	historyListShare  = 46
 )
 
-func historyModalWidth(width int) int {
-	boxWidth := width - theme.Space4
-	if width >= historyWideWidth {
-		boxWidth = min(boxWidth, historyModalMaxWidth)
-	}
-	return max(theme.ModalMinWidth, min(width, boxWidth))
+// historyLayout is the geometry of the History view cards.
+type historyLayout struct {
+	split                  bool
+	listWidth, detailWidth int // outer widths; both the full width when not split
+	cardHeight             int
 }
 
-// historyPaneWidths splits the modal content into list and detail panes. On
-// narrow content there is a single pane and both widths equal contentWidth.
-func historyPaneWidths(contentWidth int) (listWidth, detailWidth int, split bool) {
-	if contentWidth < historySplitWidth {
-		return contentWidth, contentWidth, false
+func (m Model) historyLayout(width, height int) historyLayout {
+	layout := historyLayout{listWidth: width, detailWidth: width}
+	// The tab row and its spacer sit above the cards.
+	layout.cardHeight = max(theme.PanelChromeHeight+2, m.viewBodyHeight(height)-1-m.blankRows(height))
+	if width >= historySplitWidth {
+		layout.split = true
+		layout.listWidth = (width - theme.Space2) * historyListShare / 100
+		layout.detailWidth = width - theme.Space2 - layout.listWidth
 	}
-	listWidth = (contentWidth - theme.DividerWidth) * historyListShare / 100
-	return listWidth, contentWidth - theme.DividerWidth - listWidth, true
+	return layout
 }
 
-func (m Model) renderHistoryOverlay(width, height int) string {
-	boxWidth := historyModalWidth(width)
-	boxHeight := max(theme.PanelChromeHeight+1, height)
-	contentWidth := max(1, boxWidth-theme.PanelChromeWidth)
-	contentHeight := max(1, boxHeight-theme.PanelChromeHeight)
-	rows := m.historyOverlayRows(contentWidth, contentHeight)
-	return strings.Join(m.th.Modal(theme.Modal{Title: "History", Rows: rows, Outer: boxWidth, Height: boxHeight}), "\n")
+// rows is the number of content rows of a card.
+func (l historyLayout) rows() int {
+	return max(1, l.cardHeight-theme.PanelChromeHeight)
 }
 
-func (m Model) historyOverlayRows(width, height int) []string {
-	if height <= 0 {
-		return nil
+// renderHistoryView renders the History view above the footer: the tabs, the
+// list of runs or commands, and the details of the current one.
+func (m Model) renderHistoryView(width, height int) []string {
+	lines := []string{m.renderHeader(width)}
+	blank := theme.Gap(width)
+	if m.spacious(height) {
+		lines = append(lines, blank)
 	}
-	rows := []string{m.historyTabRow(width)}
-	bodyHeight := height - 1
-	if bodyHeight <= 0 {
-		return rows
+	lines = append(lines, m.historyTabRow(width))
+	if m.spacious(height) {
+		lines = append(lines, blank)
 	}
+	layout := m.historyLayout(width, height)
+	if layout.split {
+		return append(lines, strings.Split(theme.Columns(m.historyListCard(layout), m.historyDetailCard(layout)), "\n")...)
+	}
+	if m.HistoryTab == historyTabRuns && m.HistoryDepth != historyDepthRuns {
+		return append(lines, m.historyDetailCard(layout)...)
+	}
+	return append(lines, m.historyListCard(layout)...)
+}
+
+func (m Model) historyListCard(layout historyLayout) []string {
+	th := m.th
+	contentWidth := layout.listWidth - theme.PanelChromeWidth
 	if m.HistoryTab == historyTabCommands {
-		return append(rows, m.historyCommandListRows(width, bodyHeight)...)
+		return th.Panel(theme.Panel{
+			Title:  "Commands",
+			Meta:   th.Text.Subtle.Render(fmt.Sprintf("%d", len(m.filteredHistoryCommands()))),
+			Rows:   m.historyCommandListRows(contentWidth, layout.rows()),
+			Width:  layout.listWidth,
+			Height: layout.cardHeight,
+			State:  theme.StateFocus,
+		})
 	}
-	if leftWidth, rightWidth, split := historyPaneWidths(width); split {
-		divider := m.th.Divider()
-		left := m.historyRunListRows(leftWidth, bodyHeight)
-		right := m.historyDiagnosticRows(rightWidth, bodyHeight)
-		if m.HistoryDepth == historyDepthLogs {
-			right = m.historyLogRows(rightWidth, bodyHeight)
-		}
-		for i := 0; i < bodyHeight; i++ {
-			leftRow := ""
-			if i < len(left) {
-				leftRow = left[i]
-			}
-			rightRow := ""
-			if i < len(right) {
-				rightRow = right[i]
-			}
-			rows = append(rows, m.th.Fit(leftRow, leftWidth)+divider+m.th.Fit(rightRow, rightWidth))
-		}
-		return rows
+	state := theme.StateNormal
+	if m.HistoryDepth == historyDepthRuns {
+		state = theme.StateFocus
 	}
-	if m.HistoryDepth == historyDepthTargets {
-		return append(rows, m.historyDiagnosticRows(width, bodyHeight)...)
-	}
-	if m.HistoryDepth == historyDepthLogs {
-		return append(rows, m.historyLogRows(width, bodyHeight)...)
-	}
-	return append(rows, m.historyRunListRows(width, bodyHeight)...)
+	return th.Panel(theme.Panel{
+		Title:  "Runs",
+		Meta:   th.Text.Subtle.Render(fmt.Sprintf("%d", len(m.filteredHistoryRuns()))),
+		Rows:   m.historyRunListRows(contentWidth, layout.rows()),
+		Width:  layout.listWidth,
+		Height: layout.cardHeight,
+		State:  state,
+	})
 }
 
+func (m Model) historyDetailCard(layout historyLayout) []string {
+	th := m.th
+	contentWidth := layout.detailWidth - theme.PanelChromeWidth
+	panel := theme.Panel{Width: layout.detailWidth, Height: layout.cardHeight, Well: true}
+	switch {
+	case m.HistoryTab == historyTabCommands:
+		panel.Title = "Command"
+		panel.Rows = m.historyCommandDetailRows(contentWidth, layout.rows())
+	case m.HistoryDepth == historyDepthLogs:
+		panel.Title = "Logs"
+		panel.State = theme.StateFocus
+		if target, ok := m.selectedHistoryTarget(); ok {
+			panel.Meta = th.Truncate(target.RelPath, max(8, contentWidth/2))
+		}
+		panel.Aside = th.Text.Subtle.Render("esc back")
+		panel.Rows = m.historyLogRows(contentWidth, layout.rows())
+	default:
+		panel.Title = "Diagnostic"
+		if m.HistoryDepth == historyDepthTargets {
+			panel.State = theme.StateFocus
+			panel.Aside = th.Text.Subtle.Render("a " + ternary(m.HistoryShowAll, "failures only", "all targets"))
+		}
+		panel.Rows = m.historyDiagnosticRows(contentWidth, layout.rows())
+	}
+	return th.Panel(panel)
+}
+
+// historyTabRow renders the line above the History cards: the two tabs, or
+// the path to the run being inspected, and the search on the right.
 func (m Model) historyTabRow(width int) string {
+	th := m.th
 	filtering := m.HistoryFilter != ""
-	tabs := m.th.Tabs([]string{
-		historyTabLabel("Project runs", len(m.filteredHistoryRuns()), len(m.RunHistory), filtering),
+	left := theme.Gap(theme.Space1) + th.Tabs([]string{
+		historyTabLabel("Runs", len(m.filteredHistoryRuns()), len(m.RunHistory), filtering),
 		historyTabLabel("Commands", len(m.filteredHistoryCommands()), len(m.History), filtering),
 	}, int(m.HistoryTab))
-	query := m.th.Placeholder("/ filter")
+	right := th.Text.Subtle.Render("[ ] switch" + th.Sym.Sep() + "/ search")
+	if run, ok := m.selectedHistoryRun(); ok && m.HistoryTab == historyTabRuns && m.HistoryDepth != historyDepthRuns {
+		left = theme.Gap(theme.Space2) + th.Text.Muted.Render("Runs") + th.Text.Subtle.Render(" > ") +
+			th.Text.Strong.Render(th.Truncate(run.Command, max(8, width/3))) + theme.Gap(theme.Space2) +
+			m.historyResultLabel(run) + theme.Gap(theme.Space2) + th.Text.Subtle.Render(formatHistoryTime(run.Time))
+		right = th.Text.Subtle.Render("esc back")
+	}
 	if filtering || m.HistorySearching {
-		query = m.th.Text.Key.Render("/") + theme.Gap(theme.Space1) + m.HistoryFilter
+		right = th.Text.Key.Render("/") + theme.Gap(theme.Space1) + m.HistoryFilter
 		if m.HistorySearching {
-			query += m.th.Text.Cursor.Render(" ")
+			right += th.Text.Cursor.Render(" ")
 		}
 	}
-	return m.th.Between(theme.Gap(theme.Space1)+tabs, query, width)
+	// The History view has no status line: its messages show here.
+	switch {
+	case m.RunError != "":
+		right = th.ErrorMessage(m.RunError)
+	case m.Notice != "" && !filtering && !m.HistorySearching:
+		right = th.Message(theme.ToneInfo, m.Notice)
+	}
+	return th.Between(left, right+theme.Gap(theme.Space1), width)
 }
 
 func historyTabLabel(label string, visible, total int, filtering bool) string {
@@ -360,6 +406,39 @@ func historyTabLabel(label string, visible, total int, filtering bool) string {
 		return fmt.Sprintf("%s %d/%d", label, visible, total)
 	}
 	return fmt.Sprintf("%s %d", label, total)
+}
+
+// historyCommandDetailRows describes the current command of the Commands
+// tab: the command itself and its latest runs in this project.
+func (m Model) historyCommandDetailRows(width, height int) []string {
+	th := m.th
+	commands := m.filteredHistoryCommands()
+	if len(commands) == 0 {
+		return th.EmptyState("No command selected.")
+	}
+	command := commands[clampHistoryIndex(m.HistoryCommandPos, len(commands))]
+	rows := []string{""}
+	for _, line := range wrapHistoryText(command, width) {
+		rows = append(rows, th.Text.Key.Render(line))
+	}
+	count, _, _ := m.commandRunStats(command)
+	rows = append(rows, "", th.Text.TitleRest.Render("Recent runs")+theme.Gap(theme.Space2)+th.Text.Subtle.Render(runCountLabel(count)+" in this project"))
+	if count == 0 {
+		rows = append(rows, th.Text.Muted.Render("Not run in this project yet."))
+	}
+	const whenWidth, targetsWidth = 6, 13
+	for _, run := range m.RunHistory {
+		if run.Command != command {
+			continue
+		}
+		if len(rows) >= height-2 {
+			break
+		}
+		left := th.Text.Subtle.Render(theme.PadRight(formatHistoryTime(run.Time), whenWidth)) + theme.Gap(theme.Space1) + m.historyResultLabel(run)
+		rows = append(rows, th.Between(left, th.Text.Muted.Render(theme.PadLeft(fmt.Sprintf("%d/%d targets", run.Succeeded, run.Total), targetsWidth)), width))
+	}
+	rows = append(rows, "", th.Keycap("enter")+theme.Gap(theme.Space1)+th.Text.Subtle.Render("puts this command back in Run"))
+	return truncateHistoryRows(rows, height)
 }
 
 var historyRunColumns = []theme.Column{
@@ -463,9 +542,9 @@ func (m Model) historyDiagnosticAllRows(width, height int) []string {
 	}
 	run, ok := m.selectedHistoryRun()
 	if !ok {
-		return append([]string{m.th.Section("Diagnostic")}, m.th.EmptyState("No project run selected.")...)
+		return m.th.EmptyState("No project run selected.")
 	}
-	rows := []string{m.th.Section("Diagnostic")}
+	rows := []string{""}
 	commandIndent := historyFieldWidth + theme.Space1
 	commandRows := wrapHistoryText(run.Command, max(1, width-commandIndent))
 	if len(commandRows) == 0 {
@@ -548,9 +627,10 @@ func (m Model) appendHistoryTargetTableRows(rows []string, targets []history.Tar
 func (m Model) historyLogRows(width, height int) []string {
 	target, ok := m.selectedHistoryTarget()
 	if !ok {
-		return append([]string{m.th.Section("Logs")}, m.th.EmptyState("No target selected.")...)
+		return m.th.EmptyState("No target selected.")
 	}
-	rows := []string{m.th.Section("Logs" + m.th.Sym.Sep() + target.RelPath)}
+	_ = target
+	rows := []string{}
 	switch {
 	case m.HistoryLogLoading:
 		rows = append(rows, m.th.Text.Muted.Render(m.th.Spinner(m.spinnerFrame)+" Loading persisted logs"))
@@ -559,8 +639,7 @@ func (m Model) historyLogRows(width, height int) []string {
 	case m.HistoryLog == "":
 		rows = append(rows, m.th.Placeholder("(empty log)"))
 	default:
-		visible := max(1, height-1)
-		rows = append(rows, viewportRows(m.configuredHistoryLogViewport(width, visible))...)
+		rows = append(rows, viewportRows(m.configuredHistoryLogViewport(width, max(1, height)))...)
 	}
 	return truncateHistoryRows(rows, height)
 }
@@ -576,15 +655,9 @@ func (m Model) maxHistoryLogOffset() int {
 }
 
 func (m Model) maxHistoryDetailOffset() int {
-	width := m.Width
-	if width == 0 {
-		width = 80
-	}
-	panelHeight, _, _ := m.panelDimensions(width, m.Height)
-	contentWidth := max(1, historyModalWidth(width)-theme.PanelChromeWidth)
-	bodyHeight := max(1, panelHeight-theme.PanelChromeHeight-1)
-	_, diagnosticWidth, _ := historyPaneWidths(contentWidth)
-	return max(0, len(m.historyDiagnosticAllRows(diagnosticWidth, bodyHeight))-bodyHeight)
+	layout := m.historyLayout(m.windowSize())
+	width := max(1, layout.detailWidth-theme.PanelChromeWidth)
+	return max(0, len(m.historyDiagnosticAllRows(width, layout.rows()))-layout.rows())
 }
 
 func (m Model) filteredHistoryRuns() []history.RunEntry {

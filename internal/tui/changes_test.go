@@ -80,10 +80,9 @@ func TestLargeChangesWrapAndMouseRows(t *testing.T) {
 	if maxLineWidth(output) > m.directoryContentWidth()+4 {
 		t.Fatal("large value overflow")
 	}
-	panelTop := strings.Count(m.renderPanelPrefix(m.Width), "\n")
 	height := m.changeRowHeight(m.directoryContentWidth())
 	for continuation := 0; continuation < height; continuation++ {
-		id, ok := m.directoryTargetAt(2, panelTop+3+height+continuation)
+		id, ok := m.directoryTargetAt(2, firstTargetY(m)+height+continuation)
 		if !ok || id != 1 {
 			t.Fatalf("continuation mouse selected %d %v", id, ok)
 		}
@@ -222,7 +221,7 @@ func TestChangesKeepCursorVisibleAfterPaneDrag(t *testing.T) {
 	m.Status["0"] = core.StatusSucceeded
 	m.ensureDirectoryOffset()
 	_, divider, _ := m.panelDimensions(m.Width, m.Height)
-	if !m.startPaneResize(divider, 3) {
+	if !m.startPaneResize(divider, m.panelTop()+1) {
 		t.Fatal("divider not draggable")
 	}
 	m.resizePanesAt(minimumTasksPanelWidth)

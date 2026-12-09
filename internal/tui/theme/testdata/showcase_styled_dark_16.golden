@@ -4,6 +4,13 @@
   fg␛[90m · ␛[m␛[37mfg.muted␛[m␛[90m · ␛[m␛[90mfg.subtle␛[m␛[90m · ␛[m␛[90mborder␛[m␛[90m · ␛[m␛[95mborder.focus␛[m␛[90m · ␛[m␛[95maccent␛[m                    
   ␛[92msuccess␛[m␛[90m · ␛[m␛[93mwarning␛[m␛[90m · ␛[m␛[91merror␛[m␛[90m · ␛[m␛[94minfo␛[m␛[90m · ␛[m␛[1;7m selection ␛[m␛[90m · ␛[m␛[1;7;91m danger ␛[m␛[90m · ␛[m␛[1;4;93;4mm␛[m␛[1;4;93;4ma␛[m␛[1;4;93;4mt␛[m␛[1;4;93;4mc␛[m␛[1;4;93;4mh␛[m             
                                                                                 
+␛[1;95mSurfaces: card, well, raised, high, current row␛[m                                 
+  card: bars and cards                                                          
+  well: output, details, inputs                                                 
+  raised: modals, keycaps, chips  ␛[90mfaint text is lifted␛[m                          
+  high: resting buttons on a modal                                              
+␛[1;7m  current row of a list  muted text is lifted                                   ␛[m
+                                                                                
 ␛[1;95mTypography␛[m                                                                      
   ␛[1mbold: titles, keys, statuses␛[m␛[90m · ␛[m␛[90mfaint: disabled␛[m␛[90m · ␛[m␛[3;90mitalic: placeholders␛[m         
   ␛[1;4;95;4mu␛[m␛[1;4;95;4mn␛[m␛[1;4;95;4md␛[m␛[1;4;95;4me␛[m␛[1;4;95;4mr␛[m␛[1;4;95;4ml␛[m␛[1;4;95;4mi␛[m␛[1;4;95;4mn␛[m␛[1;4;95;4me␛[m␛[1;4;95;4m:␛[m␛[95;4m ␛[m␛[1;4;95;4ma␛[m␛[1;4;95;4mc␛[m␛[1;4;95;4mt␛[m␛[1;4;95;4mi␛[m␛[1;4;95;4mv␛[m␛[1;4;95;4me␛[m␛[95;4m ␛[m␛[1;4;95;4mt␛[m␛[1;4;95;4ma␛[m␛[1;4;95;4mb␛[m␛[90m · ␛[mreverse: cursor ␛[7mc␛[mell                                  
@@ -11,7 +18,7 @@
 ␛[1;95mSymbols␛[m                                                                         
   ✓ success  ✗ failure  ⚠ warning  ↗ sent                                       
   ● running  ◌ queued  ○ idle  – skipped  ⊘ cancelled                           
-  › cursor  [●] [-] [ ] checkbox  ▸ ▾ fold  ● on  ○ off  ◇ locked               
+  › cursor  ◆ ◈ ◇ checkbox  ▸ ▾ fold  ❯ prompt  ▌ current  ● on  ○ off  ◇ locked
   ↑ ↓ ↕ scroll  • all visible  … truncated  — empty  · separator                
                                                                                 
 ␛[1;95mHeader / status bar␛[m                                                             
@@ -19,27 +26,42 @@
  ␛[1;93m● 1 running␛[m␛[90m · ␛[m␛[94m◌ 1 queued␛[m␛[90m · ␛[m␛[1;92m✓ 2 ok␛[m␛[90m · ␛[m␛[1;91m✗ 1 failed␛[m␛[90m · ␛[m␛[94m• workers set to 4␛[m   ␛[37mfollow:on␛[m
  ␛[1;91m✗ no selected targets; press a to select all␛[m                                   
                                                                                 
+␛[1;95mScreen header, progress, counters␛[m                                               
+ ␛[1;95mrunny␛[m  ␛[1;4;95;4m1␛[m␛[95;4m ␛[m␛[1;4;95;4mR␛[m␛[1;4;95;4mu␛[m␛[1;4;95;4mn␛[m ␛[90m 2 ␛[m␛[37mHistory ␛[m␛[90m 3 ␛[m␛[37mOptions ␛[m                                ␛[37m~/work/acme␛[m 
+ ␛[95m❯␛[m ␛[1mpnpm test␛[m                                            ␛[37mparallel␛[m␛[90m · ␛[m␛[37mworkers auto␛[m 
+␛[92m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━␛[m␛[91m━━━━━━━━━━━━━━━━␛[m␛[93m━━━━━━━━␛[m␛[90m━━━━━━━━━━━━━━━━␛[m
+␛[1;94m⠋ 1 running␛[m␛[90m · ␛[m␛[1;92m✓ 5 ok␛[m␛[90m · ␛[m␛[1;91m✗ 2 failed␛[m␛[90m · ␛[m␛[1;93m⊘ 1 cancelled␛[m␛[90m · ␛[m␛[1;90m◌ 2 queued␛[m        ␛[37m3s elapsed␛[m
+  meter: ␛[90m▇▇␛[m     ␛[90m▇▇▇▇▇␛[m  ␛[95m▇▇▇▇▇▇␛[m  keycap: ␛[1;95m[enter]␛[m ␛[1;95m[?]␛[m  value: ␛[1;95mauto␛[m ␛[1;90m○ off␛[m           
+ ␛[1;95m/␛[m pack␛[7m ␛[m                                                                        
+ ␛[1;91m/␛[m re:[␛[7m ␛[m                                                                        
+                                                                                
+␛[1;95mPanel: card with meta and aside, well␛[m                                           
+␛[95m╭─␛[m ␛[1;95mTargets␛[m  ␛[90m8 of 10␛[m ␛[95m───────␛[m ␛[90m/ filter␛[m ␛[95m─␛[m␛[95m╮␛[m  ␛[90m╭─␛[m ␛[1;37mOutput␛[m  apps/web  ␛[1;91mfailed␛[m ␛[90m──────────␛[m␛[90m╮␛[m
+␛[95m│␛[m                                     ␛[95m│␛[m  ␛[90m│␛[m                                     ␛[90m│␛[m
+␛[95m│␛[m a card on the surface               ␛[95m│␛[m  ␛[90m│␛[m a recessed well                     ␛[90m│␛[m
+␛[95m╰─────────────────────────────────────╯␛[m  ␛[90m╰─────────────────────────────────────╯␛[m
+                                                                                
 ␛[1;95mPanel: normal, focus␛[m                                                            
-␛[90m╭─␛[m ␛[1;37mNormal␛[m ␛[90m────────────────────────────╮␛[m  ␛[95m╭─␛[m ␛[1;95mFocus␛[m ␛[95m─────────────────────────────╮␛[m
+␛[90m╭─␛[m ␛[1;37mNormal␛[m ␛[90m────────────────────────────␛[m␛[90m╮␛[m  ␛[95m╭─␛[m ␛[1;95mFocus␛[m ␛[95m─────────────────────────────␛[m␛[95m╮␛[m
 ␛[90m│␛[m resting border, muted title         ␛[90m│␛[m  ␛[95m│␛[m accent border, accent bold title    ␛[95m│␛[m
 ␛[90m╰─────────────────────────────────────╯␛[m  ␛[95m╰─────────────────────────────────────╯␛[m
                                                                                 
 ␛[1;95mPanel: disabled, error␛[m                                                          
-␛[90m╭─␛[m ␛[90mDisabled␛[m ␛[90m──────────────────────────╮␛[m  ␛[91m╭─␛[m ␛[1;91mError␛[m ␛[91m─────────────────────────────╮␛[m
+␛[90m╭─␛[m ␛[90mDisabled␛[m ␛[90m──────────────────────────␛[m␛[90m╮␛[m  ␛[91m╭─␛[m ␛[1;91mError␛[m ␛[91m─────────────────────────────␛[m␛[91m╮␛[m
 ␛[90m│␛[m ␛[90mbehind a modal␛[m                      ␛[90m│␛[m  ␛[91m│␛[m destructive or failed               ␛[91m│␛[m
 ␛[90m╰─────────────────────────────────────╯␛[m  ␛[91m╰─────────────────────────────────────╯␛[m
                                                                                 
 ␛[1;95mSelectable list␛[m                                                                 
-␛[95m╭─␛[m ␛[1;95mTasks␛[m ␛[95m──────────────────────────────────────────────────────────────────────╮␛[m
-␛[95m│␛[m   [●] normal row                                                             ␛[95m│␛[m
-␛[95m│␛[m ␛[1;7m› [●] selected row (cursor)                                                 ␛[m ␛[95m│␛[m
-␛[95m│␛[m   [-] partially checked row                                                  ␛[95m│␛[m
-␛[95m│␛[m ␛[90m  [ ] disabled row                                                          ␛[m ␛[95m│␛[m
-␛[95m│␛[m   [ ] a row with a very long label that is truncated with an ellipsis becau… ␛[95m│␛[m
+␛[95m╭─␛[m ␛[1;95mTasks␛[m ␛[95m──────────────────────────────────────────────────────────────────────␛[m␛[95m╮␛[m
+␛[95m│␛[m   ◆ normal row                                                               ␛[95m│␛[m
+␛[95m│␛[m ␛[1;7m› ◆ selected row (cursor)                                                   ␛[m ␛[95m│␛[m
+␛[95m│␛[m   ◈ partially checked row                                                    ␛[95m│␛[m
+␛[95m│␛[m ␛[90m  ◇ disabled row                                                            ␛[m ␛[95m│␛[m
+␛[95m│␛[m   ◇ a row with a very long label that is truncated with an ellipsis because… ␛[95m│␛[m
 ␛[95m╰──────────────────────────────────────────────────────────────────────────────╯␛[m
                                                                                 
 ␛[1;95mTable␛[m                                                                           
-␛[90m╭─␛[m ␛[1;37mHistory␛[m ␛[90m────────────────────────────────────────────────────────────────────╮␛[m
+␛[90m╭─␛[m ␛[1;37mHistory␛[m ␛[90m────────────────────────────────────────────────────────────────────␛[m␛[90m╮␛[m
 ␛[90m│␛[m ␛[1;37m  TARGET                                                STATUS          TIME␛[m ␛[90m│␛[m
 ␛[90m│␛[m   api                                                   ␛[1;93m⠋ running␛[m         3s ␛[90m│␛[m
 ␛[90m│␛[m ␛[1;7m› web                                                   ✓ ok           640ms␛[m ␛[90m│␛[m
@@ -51,10 +73,10 @@
 ␛[90m╰──────────────────────────────────────────────────────────────────────────────╯␛[m
                                                                                 
 ␛[1;95mInput: focus, selection, overflow, placeholder, error␛[m                           
-␛[95m╭─␛[m ␛[1;95mFilter␛[m ␛[95m──────────────╮␛[m  ␛[95m╭─␛[m ␛[1;95mFilter␛[m ␛[95m──────────────╮␛[m  ␛[95m╭─␛[m ␛[1;95mFilter␛[m ␛[95m──────────────╮␛[m 
+␛[95m╭─␛[m ␛[1;95mFilter␛[m ␛[95m──────────────␛[m␛[95m╮␛[m  ␛[95m╭─␛[m ␛[1;95mFilter␛[m ␛[95m──────────────␛[m␛[95m╮␛[m  ␛[95m╭─␛[m ␛[1;95mFilter␛[m ␛[95m──────────────␛[m␛[95m╮␛[m 
 ␛[95m│␛[m api␛[7m ␛[m                  ␛[95m│␛[m  ␛[95m│␛[m ␛[1;7ms␛[m␛[1;7me␛[m␛[1;7mr␛[m␛[1;7mv␛[mices␛[7m ␛[m             ␛[95m│␛[m  ␛[95m│␛[m ␛[90m…␛[mices␛[7m/␛[mapi/cm␛[90m…␛[m         ␛[95m│␛[m 
 ␛[95m╰───────────────────────╯␛[m  ␛[95m╰───────────────────────╯␛[m  ␛[95m╰───────────────────────╯␛[m 
-␛[90m╭─␛[m ␛[1;37mFilter␛[m ␛[90m──────────────╮␛[m  ␛[91m╭─␛[m ␛[1;91mFilter␛[m ␛[91m──────────────╮␛[m  ␛[90m╭─␛[m ␛[90mFilter␛[m ␛[90m──────────────╮␛[m 
+␛[90m╭─␛[m ␛[1;37mFilter␛[m ␛[90m──────────────␛[m␛[90m╮␛[m  ␛[91m╭─␛[m ␛[1;91mFilter␛[m ␛[91m──────────────␛[m␛[91m╮␛[m  ␛[90m╭─␛[m ␛[90mFilter␛[m ␛[90m──────────────␛[m␛[90m╮␛[m 
 ␛[90m│␛[m ␛[3;90mtype to filter␛[m        ␛[90m│␛[m  ␛[91m│␛[m re:[␛[7m ␛[m                 ␛[91m│␛[m  ␛[90m│␛[m ␛[90mlocked␛[m                ␛[90m│␛[m 
 ␛[90m╰───────────────────────╯␛[m  ␛[91m╰───────────────────────╯␛[m  ␛[90m╰───────────────────────╯␛[m 
                                                                                 
@@ -65,12 +87,12 @@
   ␛[1;4;95;4m1␛[m␛[95;4m ␛[m␛[1;4;95;4mE␛[m␛[1;4;95;4mx␛[m␛[1;4;95;4me␛[m␛[1;4;95;4mc␛[m␛[1;4;95;4mu␛[m␛[1;4;95;4mt␛[m␛[1;4;95;4mi␛[m␛[1;4;95;4mo␛[m␛[1;4;95;4mn␛[m  ␛[37m2 Logging␛[m  ␛[37m3 Display␛[m                                             
                                                                                 
 ␛[1;95mModal / confirm␛[m                                                                 
-␛[95m╭─␛[m ␛[1;95mRerun failed␛[m ␛[95m─────────────────────╮␛[m  ␛[91m╭─────────────────╮␛[m                     
-␛[95m│␛[m 2 failed target(s) will run again. ␛[95m│␛[m  ␛[91m│␛[m   ␛[1;91mQuit runny?␛[m   ␛[91m│␛[m                     
-␛[95m│␛[m ␛[37mcommand␛[m pnpm test                  ␛[95m│␛[m  ␛[91m│␛[m [␛[37m Yes ␛[m]  [␛[1;7;91m No ␛[m] ␛[91m│␛[m                     
-␛[95m│␛[m                                    ␛[95m│␛[m  ␛[91m╰─────────────────╯␛[m                     
-␛[95m│␛[m [␛[1;7m y Confirm ␛[m]  [␛[37m n Cancel ␛[m]        ␛[95m│␛[m                                          
-␛[95m╰────────────────────────────────────╯␛[m                                          
+␛[95m╭─␛[m ␛[1;95mRerun failed␛[m ␛[95m───────────────────␛[m␛[95m╮␛[m  ␛[91m╭─␛[m ␛[1;91mQuit runny?␛[m ␛[91m────────────────␛[m␛[91m╮␛[m          
+␛[95m│␛[m 2 failed targets will run again. ␛[95m│␛[m  ␛[91m│␛[m 3 targets are still running. ␛[91m│␛[m          
+␛[95m│␛[m ␛[37mcommand␛[m pnpm test                ␛[95m│␛[m  ␛[91m│␛[m                              ␛[91m│␛[m          
+␛[95m│␛[m                                  ␛[95m│␛[m  ␛[91m│␛[m    [␛[1;7;91m y Quit ␛[m]  [␛[37m n Stay ␛[m]    ␛[91m│␛[m          
+␛[95m│␛[m    [␛[1;7m y Rerun ␛[m]  [␛[37m n Cancel ␛[m]     ␛[95m│␛[m  ␛[91m╰──────────────────────────────╯␛[m          
+␛[95m╰──────────────────────────────────╯␛[m                                            
                                                                                 
 ␛[1;95mToast / notification␛[m                                                            
 ␛[1;92m╭───────────────────────╮␛[m  ␛[1;94m╭─────────────────────╮␛[m  ␛[1;91m╭───────────────────╮␛[m       
@@ -82,7 +104,7 @@
   progress ␛[95m━━━━━━━━━━␛[m␛[90m──────────────␛[m␛[37m 3/7␛[m                                         
                                                                                 
 ␛[1;95mEmpty state␛[m                                                                     
-␛[90m╭─␛[m ␛[1;37mTasks␛[m ␛[90m──────────────────────────────────────────────────────────────────────╮␛[m
+␛[90m╭─␛[m ␛[1;37mTasks␛[m ␛[90m──────────────────────────────────────────────────────────────────────␛[m␛[90m╮␛[m
 ␛[90m│␛[m ␛[1mNo target directories found␛[m                                                  ␛[90m│␛[m
 ␛[90m│␛[m   ␛[37mrunny executes inside child directories of current cwd␛[m                     ␛[90m│␛[m
 ␛[90m│␛[m   ␛[37mcreate directories or run from a project root␛[m                              ␛[90m│␛[m

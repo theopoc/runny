@@ -111,9 +111,11 @@ func TestSelectionsUseReverseVideoWithoutFills(t *testing.T) {
 	}
 }
 
-// Only selection fills, the cursor cell and search matches may paint a
-// background; every other style must inherit the terminal's.
-func TestOnlySelectionStylesPaintBackground(t *testing.T) {
+// Text styles never paint a background. Chrome paints surfaces when the
+// terminal has 256 colors or more; below that only selection fills, the
+// cursor cell and search matches may, and everything else inherits the
+// terminal's background.
+func TestOnlySurfacesAndSelectionsPaintBackground(t *testing.T) {
 	for name, th := range allThemes() {
 		text := th.Text
 		plain := map[string]lipgloss.Style{
@@ -135,9 +137,20 @@ func TestOnlySelectionStylesPaintBackground(t *testing.T) {
 			th.Tabs([]string{"a", "b"}, 0),
 			strings.Join(th.EmptyState("empty", "hint"), "\n"),
 			strings.Join(th.Toast(ToneSuccess, th.Sym.Success, "Copied", 30), "\n"),
+			th.Header(Header{App: "runny", Tabs: []HeaderTab{{"1", "Run"}, {"2", "History"}}, Width: 60}),
+			th.Capsules(th.Pill(ToneSuccess, "2 ok"), th.Chip("parallel"), th.Keycap("enter")),
+			th.Segments([]Segment{{ToneSuccess, 2}, {ToneError, 1}}, 30),
+			th.Meter(1, 2, true),
+			th.InputRow("/", "web", 30, StateFocus),
+			th.On(SurfaceWell, "output", 30),
+			strings.Join(th.Modal(Modal{Title: "Confirm", Rows: []string{th.Button("y Yes", StateNormal, false)}, Width: 60}), "\n"),
 		}, "\n")
-		if use := scanSGR(chrome); use.background || use.reverse {
-			t.Fatalf("%s chrome must not paint a background:\n%q", name, chrome)
+		use := scanSGR(chrome)
+		if use.reverse {
+			t.Fatalf("%s chrome must not use reverse video:\n%q", name, chrome)
+		}
+		if use.background != th.Painted() {
+			t.Fatalf("%s chrome background = %v, want %v (painted surfaces):\n%q", name, use.background, th.Painted(), chrome)
 		}
 	}
 }
@@ -152,6 +165,50 @@ func TestContrastMeetsWCAGAA(t *testing.T) {
 		text := map[string]token{
 			"fg.muted": p.fgMuted, "fg.subtle": p.fgSubtle, "accent": p.accent, "success": p.success,
 			"warning": p.warning, "error": p.danger, "info": p.info,
+		}
+		// Every text color is readable on the card and the well; faint text
+		// is lifted on the lighter surfaces, so it is not checked there.
+		surfaces := map[string]token{"surface": p.surface, "well": p.well, "raised": p.raised, "cursor": p.cursorRow}
+		for surfaceName, surface := range surfaces {
+			for name, tok := range text {
+				lifted := surfaceName == "raised" || surfaceName == "cursor"
+				if lifted && (name == "fg.subtle" || (name == "fg.muted" && surfaceName == "cursor")) {
+					continue
+				}
+				minimum := 4.5
+				if surfaceName == "cursor" && name == "accent" {
+					// On the current row the accent only colors glyphs.
+					minimum = 3
+				}
+				levels := map[string][2]string{
+					"truecolor": {tok.truecolor, surface.truecolor},
+					"256":       {xtermHex(t, tok.ansi256), xtermHex(t, surface.ansi256)},
+				}
+				for level, pair := range levels {
+					if ratio := contrast(t, pair[0], pair[1]); ratio < minimum-0.05 {
+						t.Errorf("%s %s (%s %s) on %s %s = %.2f:1, want >= %.1f:1", mode, name, level, pair[0], surfaceName, pair[1], ratio, minimum)
+					}
+				}
+			}
+			if ratio := contrast(t, p.onSurface.truecolor, surface.truecolor); surfaceName != "cursor" && ratio < 7 {
+				t.Errorf("%s text on %s = %.2f:1, want >= 7:1", mode, surfaceName, ratio)
+			}
+		}
+		if ratio := contrast(t, p.onCursorRow.truecolor, p.cursorRow.truecolor); ratio < 7 {
+			t.Errorf("%s text on the current row = %.2f:1, want >= 7:1", mode, ratio)
+		}
+		if ratio := contrast(t, xtermHex(t, p.onCursorRow.ansi256), xtermHex(t, p.cursorRow.ansi256)); ratio < 7 {
+			t.Errorf("%s text on the current row (256) = %.2f:1, want >= 7:1", mode, ratio)
+		}
+		// A pill shows its tone on a tint of the same tone.
+		for name, tok := range map[string]token{"accent": p.accent, "success": p.success, "warning": p.warning, "error": p.danger, "info": p.info} {
+			tinted := blend(tok.truecolor, p.surface.truecolor, p.tint)
+			if ratio := contrast(t, tok.truecolor, tinted); ratio < 4.5 {
+				t.Errorf("%s %s pill = %.2f:1 on %s, want >= 4.5:1", mode, name, ratio, tinted)
+			}
+		}
+		if ratio := contrast(t, p.fgMuted.truecolor, blend(p.fgSubtle.truecolor, p.surface.truecolor, p.tint)); ratio < 4.5 {
+			t.Errorf("%s neutral pill = %.2f:1, want >= 4.5:1", mode, ratio)
 		}
 		for name, tok := range text {
 			for _, bg := range backgrounds[mode] {
@@ -250,8 +307,12 @@ func TestComponentsRespectWidth(t *testing.T) {
 }
 
 func TestHelpBarShortensLongestLabelsFirst(t *testing.T) {
-	th := Default()
 	hints := []Hint{{"enter", "Run selected"}, {"esc", "Cancel"}, {"?", "Help"}}
+	// Keycaps and bracketed keys take the same cells.
+	if painted := ansi.Strip(Default().HelpBar(hints, 80)); !strings.HasPrefix(painted, "  enter  Run selected   esc  Cancel   ?  Help") {
+		t.Fatalf("painted help bar = %q", painted)
+	}
+	th := New(Options{Profile: colorprofile.ANSI})
 	full := ansi.Strip(th.HelpBar(hints, 80))
 	if !strings.HasPrefix(full, " [enter] Run selected  [esc] Cancel  [?] Help") {
 		t.Fatalf("help bar = %q", full)

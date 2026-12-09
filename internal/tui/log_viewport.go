@@ -56,7 +56,7 @@ func (m Model) outputViewportDimensions() (width, height int) {
 	if m.Zoom || m.compactMode(windowWidth) {
 		panelWidth = m.singlePanelWidth(windowWidth)
 	}
-	return max(1, panelWidth-theme.PanelChromeWidth), max(1, panelHeight-theme.PanelChromeHeight)
+	return max(1, panelWidth-theme.PanelChromeWidth), max(1, panelHeight-outputChromeRows)
 }
 
 func (m Model) configuredHistoryLogViewport(width, height int) viewport.Model {
@@ -76,19 +76,8 @@ func (m *Model) syncHistoryLogViewport() {
 }
 
 func (m Model) historyLogViewportDimensions() (width, height int) {
-	windowWidth := m.Width
-	if windowWidth == 0 {
-		windowWidth = 80
-	}
-	windowHeight := m.Height
-	if windowHeight == 0 {
-		windowHeight = theme.MinHeight
-	}
-	panelHeight, _, _ := m.panelDimensions(windowWidth, windowHeight)
-	contentWidth := max(1, historyModalWidth(windowWidth)-theme.PanelChromeWidth)
-	_, logWidth, _ := historyPaneWidths(contentWidth)
-	// Tabs and the log heading take one row each above the viewport.
-	return max(1, logWidth), max(1, panelHeight-theme.PanelChromeHeight-2)
+	layout := m.historyLayout(m.windowSize())
+	return max(1, layout.detailWidth-theme.PanelChromeWidth), layout.rows()
 }
 
 func viewportRows(model viewport.Model) []string {

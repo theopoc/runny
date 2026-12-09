@@ -1,26 +1,26 @@
- command: pnpm test · targets: 3/4 selected · mode: parallel · workers: auto
-╭─ Tasks ────────────────────────────────╮  ╭─ Output — api [RUN] · follow:on · 0 lines ─────────╮
-│ DIRECTORY          STATUS         TIME │  │                                                    │
-│ showing 1-4 of 4 •                     │  │                                                    │
-│ › [●] ▾ api        ⠋ running        3s │  │                                                    │
-│   [●]     api/cmd  ◌ queued          — │  │                                                    │
-│   [ ]   web        – skipped         — │  │                                                    │
-│   [●]   worker     ✗ failed      640ms │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-│                                        │  │                                                    │
-╰────────────────────────────────────────╯  ╰────────────────────────────────────────────────────╯
- ● 1 running · ◌ 1 queued · ✓ 0 ok · ✗ 1 failed                                            follow:on
- [:] Cmd  [space] Sel  [f/r/o] Stat  [O] Opts  [tab] Pane  [?] Help  [q] Quit
+ runny    1 Run   2 History   3 Options                                                     ?  help
+
+ ❯ pnpm test                                               parallel   workers auto   fail-fast off
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ⠋ 1 running   ◌ 1 queued   ✗ 1 failed   – 1 skipped                                         running
+
+  TARGETS  3 of 4                   / filter      OUTPUT  api   running                  follow on
+
+▌ ◆ ▾ api         ⠋ running        3s ▇▇▇▇▇▇
+  ◆     api/cmd   ◌ queued          —
+  ◇   web         – skipped         —
+  ◆   worker      ✗ failed      640ms ▇
+
+
+                                                                   No output yet
+                                                                  waiting for api
+
+
+
+
+
+
+
+
+
+  enter  run   space  sel   /  filter   :  cmd   tab  out   ?  help   q  quit

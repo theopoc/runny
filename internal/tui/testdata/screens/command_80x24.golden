@@ -1,24 +1,24 @@
-╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
-│ DIRECTORY                                                STATUS         TIME │
-│ showing 1-4 of 4 •                                                           │
-│ › [●] ▾ api                                              ✓ ok              — │
-│   [●]     api/cmd                                        ✗ failed          — │
-│   ╭─ Run command ────────────────────────────────────────────────────────╮ — │
-│   │ pnpm test                                                            │ — │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │                                                                      │   │
-│   │ enter run · esc cancel · ↑/↓ history                                 │   │
-│   ╰──────────────────────────────────────────────────────────────────────╯   │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
- ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                        follow:on
- [enter] Run  [esc] Cancel  [up/down] History  [?] Help
+ runny   1 Run  2 History  3 Options                                         ?
+ ❯ pnpm test                                                    editing command
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✓ 1 ok   ✗ 1 failed   ⊘ 1 cancelled                                       ready
+  TARGETS  3 of 4                                                     / filter
+
+▌ ◆ ▾ api                                           ✓ ok              —
+  ◆     api/cmd                                     ✗ failed          —
+  ◇   web                                           ○ idle            —
+  ◆   worker                                        ⊘ cancelled       —
+
+
+
+
+
+
+
+
+
+
+
+
+
+  enter  run   tab  complete   up/down  history   esc  cancel   ?  help

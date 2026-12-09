@@ -19,7 +19,7 @@ func TestCommandInputEditsAtCursor(t *testing.T) {
 	if model.Command != "echo nok" {
 		t.Fatalf("command = %q, want %q", model.Command, "echo nok")
 	}
-	if view := model.renderCommandOverlay(80, 20); !strings.Contains(stripANSI(view), "echo nok") || model.commandCursor != 6 {
+	if view := commandBarView(model, 80); !strings.Contains(stripANSI(view), "echo nok") || model.commandCursor != 6 {
 		t.Fatalf("cursor should overlay character at insertion point:\n%s", stripANSI(view))
 	}
 }
@@ -31,7 +31,7 @@ func TestCommandInputSelectsCopiesCutsAndReplacesText(t *testing.T) {
 	for range 3 {
 		model, _ = updateModifiedKey(model, tea.KeyLeft, tea.ModShift)
 	}
-	view := model.renderCommandOverlay(80, 20)
+	view := commandBarView(model, 80)
 	got := model.selectedCommandText()
 	if !strings.Contains(view, "\x1b[") || got != "old" {
 		t.Fatalf("selected text = %q, want old; view:\n%s", got, view)
@@ -98,15 +98,15 @@ func TestCommandInputKeepsCursorVisibleWhenCommandExceedsWidth(t *testing.T) {
 }
 
 func TestCommandInputExpandsToKeepLongFocusedCommandVisible(t *testing.T) {
-	command := strings.Repeat("x", 76)
+	command := strings.Repeat("x", 200)
 	model := NewModel(Options{Command: command})
 	model.openCommandOverlay()
 	model, _ = updateWindowSize(model, 80, 24)
 	model.moveCommandCursorToEnd()
 
-	view := stripANSI(model.renderCommandOverlay(80, 20))
+	view := stripANSI(commandBarView(model, 80))
 	lines := strings.Split(view, "\n")
-	if len(lines) <= 3 {
+	if len(lines) < 3 {
 		t.Fatalf("focused long command should expand beyond one content row:\n%s", view)
 	}
 	if strings.Count(view, "x") != len(command) {
@@ -119,24 +119,24 @@ func TestCommandInputExpandsToKeepLongFocusedCommandVisible(t *testing.T) {
 	}
 }
 
-func TestCommandOverlayPinsActionsToBottom(t *testing.T) {
+func TestCommandEditorNamesItsModeAndLeavesActionsToTheFooter(t *testing.T) {
 	model := NewModel(Options{Command: "echo ok"})
 	model.openCommandOverlay()
 
-	for _, test := range []struct {
-		name   string
-		width  int
-		height int
-	}{
-		{name: "standard", width: 80, height: 20},
-		{name: "minimum", width: 60, height: 10},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			lines := strings.Split(stripANSI(model.renderCommandOverlay(test.width, test.height)), "\n")
-			if len(lines) < 3 || !strings.Contains(lines[len(lines)-2], "enter run · esc cancel · ↑/↓ history") {
-				t.Fatalf("actions should occupy last interior row:\n%s", strings.Join(lines, "\n"))
-			}
-		})
+	for _, width := range []int{80, 60} {
+		bar := stripANSI(commandBarView(model, width))
+		if !strings.Contains(bar, "echo ok") || !strings.Contains(bar, "editing command") {
+			t.Fatalf("command editor at %d columns should show the command and its mode:\n%s", width, bar)
+		}
+		if strings.Contains(bar, "esc cancel") {
+			t.Fatalf("command editor should leave actions to the footer:\n%s", bar)
+		}
+	}
+	footer := normalizeFooterText(stripANSI(model.renderFooter(100)))
+	for _, want := range []string{"enter run", "tab complete", "esc cancel"} {
+		if !strings.Contains(footer, want) {
+			t.Fatalf("command footer should contain %q:\n%s", want, footer)
+		}
 	}
 }
 
@@ -152,22 +152,20 @@ func TestCommandInputGrowthKeepsViewWithinTerminalHeight(t *testing.T) {
 	}
 }
 
-func TestCommandInputRowStaysHiddenBehindOverlay(t *testing.T) {
+func TestCommandBarShowsTheCommandAndTurnsIntoTheEditor(t *testing.T) {
 	model := NewModel(Options{Command: strings.Repeat("command-", 20)})
 	model, _ = updateWindowSize(model, 80, 24)
 	model.Focus = FocusTargets
 
-	if collapsed := model.renderSubHeader(80); collapsed != "" {
-		t.Fatalf("unfocused command row should be hidden: %q", collapsed)
+	resting := model.renderCommandBar(80)
+	if len(resting) != 1 || !strings.Contains(stripANSI(resting[0]), "command-command-") {
+		t.Fatalf("resting command bar should show the command on one row: %q", resting)
 	}
 
 	model.openCommandOverlay()
-	if background := model.renderSubHeader(80); background != "" {
-		t.Fatalf("command row behind overlay should be hidden: %q", background)
-	}
-	overlay := stripANSI(model.renderCommandOverlay(80, 20))
-	if !strings.Contains(overlay, "Run command") {
-		t.Fatalf("command overlay missing:\n%s", overlay)
+	editing := stripANSI(commandBarView(model, 80))
+	if !strings.Contains(editing, "command-") || len(model.renderCommandBar(80)) < 2 {
+		t.Fatalf("command editor should wrap the command in the bar:\n%s", editing)
 	}
 }
 
@@ -194,20 +192,20 @@ func TestCommandInputVerticalViewportFollowsCursor(t *testing.T) {
 	model, _ = updateWindowSize(model, 80, 24)
 
 	model.setCommandCursor(0, false)
-	atStart := stripANSI(model.renderCommandOverlay(80, 20))
-	if !strings.Contains(atStart, "Run command ↓") {
+	atStart := stripANSI(commandBarView(model, 80))
+	if !strings.Contains(atStart, "↓") {
 		t.Fatalf("viewport at start should show content below:\n%s", atStart)
 	}
 
 	model.setCommandCursor(400, false)
-	inMiddle := stripANSI(model.renderCommandOverlay(80, 20))
-	if !strings.Contains(inMiddle, "Run command ↕") {
+	inMiddle := stripANSI(commandBarView(model, 80))
+	if !strings.Contains(inMiddle, "↑↓") {
 		t.Fatalf("viewport in middle should show content above and below:\n%s", inMiddle)
 	}
 
 	model.moveCommandCursorToEnd()
-	atEnd := stripANSI(model.renderCommandOverlay(80, 20))
-	if !strings.Contains(atEnd, "Run command ↑") {
+	atEnd := stripANSI(commandBarView(model, 80))
+	if !strings.Contains(atEnd, "↑") {
 		t.Fatalf("viewport at end should show content above:\n%s", atEnd)
 	}
 	panelHeight, _, _ := model.panelDimensions(80, 24)
@@ -223,7 +221,7 @@ func TestCommandInputWrapsWideUnicodeByTerminalCells(t *testing.T) {
 	model, _ = updateWindowSize(model, 80, 24)
 	model.moveCommandCursorToEnd()
 
-	view := stripANSI(model.renderCommandOverlay(80, 20))
+	view := stripANSI(commandBarView(model, 80))
 	if strings.Count(view, "界") != 38 || strings.Count(view, "👩‍💻") != 4 {
 		t.Fatalf("wrapped Unicode command lost graphemes:\n%s", view)
 	}

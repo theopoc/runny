@@ -36,6 +36,14 @@ func Showcase(th *Theme, width int) string {
 		)),
 	)
 
+	section("Surfaces: card, well, raised, high, current row",
+		th.On(SurfaceCard, Indent("card: bars and cards"), width),
+		th.On(SurfaceWell, Indent("well: output, details, inputs"), width),
+		th.On(SurfaceRaised, Indent("raised: modals, keycaps, chips")+Gap(Space2)+th.Text.Subtle.Render("faint text is lifted"), width),
+		th.On(SurfaceHigh, Indent("high: resting buttons on a modal"), width),
+		th.ListRow(Indent("current row of a list")+Gap(Space2)+th.Text.Muted.Render("muted text is lifted"), width, StateSelected),
+	)
+
 	section("Typography",
 		Indent(th.Join(
 			th.Text.Strong.Render("bold: titles, keys, statuses"),
@@ -56,7 +64,7 @@ func Showcase(th *Theme, width int) string {
 		symbolLine(sym.Success+" success", sym.Failure+" failure", sym.Warning+" warning", sym.Sent+" sent"),
 		symbolLine(sym.Running+" running", sym.Queued+" queued", sym.Idle+" idle", sym.Skipped+" skipped", sym.Cancelled+" cancelled"),
 		symbolLine(sym.Cursor+" cursor", sym.Checkbox(true, false)+" "+sym.Checkbox(false, true)+" "+sym.Checkbox(false, false)+" checkbox",
-			sym.Collapsed+" "+sym.Expanded+" fold", sym.On+" on", sym.Off+" off", sym.Locked+" locked"),
+			sym.Collapsed+" "+sym.Expanded+" fold", sym.Prompt+" prompt", sym.CursorBar+" current", sym.On+" on", sym.Off+" off", sym.Locked+" locked"),
 		symbolLine(sym.Up+" "+sym.Down+" "+sym.UpDown+" scroll", sym.Bullet+" all visible", sym.Ellipsis+" truncated", sym.Dash+" empty", sym.Separator+" separator"),
 	)
 
@@ -72,7 +80,33 @@ func Showcase(th *Theme, width int) string {
 		th.Bar(th.ErrorMessage("no selected targets; press a to select all"), "", width),
 	)
 
+	section("Screen header, progress, counters",
+		th.Header(Header{App: "runny", Tabs: []HeaderTab{{"1", "Run"}, {"2", "History"}, {"3", "Options"}},
+			Right: th.Text.Muted.Render("~/work/acme"), Width: width}),
+		th.On(SurfaceCard, th.Between(
+			Gap(Space1)+th.Text.Accent.Render(sym.Prompt)+Gap(Space1)+th.Text.Strong.Render("pnpm test"),
+			th.Capsules(th.Chip("parallel"), th.Chip("workers auto"))+Gap(Space1), width), width),
+		th.Segments([]Segment{{ToneSuccess, 5}, {ToneError, 2}, {ToneWarning, 1}, {ToneSubtle, 2}}, width),
+		th.Between(th.Capsules(
+			th.Pill(ToneInfo, th.Spinner(0)+" 1 running"), th.Pill(ToneSuccess, sym.Success+" 5 ok"),
+			th.Pill(ToneError, sym.Failure+" 2 failed"), th.Pill(ToneWarning, sym.Cancelled+" 1 cancelled"),
+			th.Pill(ToneSubtle, sym.Queued+" 2 queued"),
+		), th.Text.Muted.Render("3s elapsed"), width),
+		Indent("meter: "+th.Meter(1, 4, false)+Gap(Space1)+th.Meter(3, 4, false)+Gap(Space1)+th.Meter(4, 4, true))+
+			Gap(Space2)+"keycap: "+th.Keycap("enter")+Gap(Space1)+th.Keycap("?")+
+			Gap(Space2)+"value: "+th.Pill(ToneAccent, "auto")+Gap(Space1)+th.Pill(ToneSubtle, sym.Off+" off"),
+		th.InputRow("/", "pack"+th.Text.Cursor.Render(" "), width, StateFocus),
+		th.InputRow("/", "re:["+th.Text.Cursor.Render(" "), width, StateError),
+	)
+
 	half := (width - Space2) / 2
+	section("Panel: card with meta and aside, well")
+	out = append(out, strings.Split(Columns(
+		th.Panel(Panel{Title: "Targets", Meta: th.Text.Subtle.Render("8 of 10"), Aside: th.Text.Subtle.Render("/ filter"),
+			Rows: []string{"", "a card on the surface"}, Width: half, State: StateFocus}),
+		th.Panel(Panel{Title: "Output", Meta: "apps/web" + Gap(Space2) + th.Pill(ToneError, "failed"),
+			Rows: []string{"", "a recessed well"}, Width: half, Well: true}),
+	), "\n")...)
 	section("Panel: normal, focus")
 	out = append(out, strings.Split(Columns(
 		th.Panel(Panel{Title: "Normal", Rows: []string{"resting border, muted title"}, Width: half}),
@@ -148,16 +182,18 @@ func Showcase(th *Theme, width int) string {
 	)
 
 	section("Modal / confirm")
+	confirmBody := "2 failed targets will run again."
 	confirm := th.Modal(Modal{Title: "Rerun failed", Width: half, Fit: true, Rows: []string{
-		"2 failed target(s) will run again.",
+		confirmBody,
 		th.Field("command", "pnpm test", 7),
 		"",
-		Buttons(th.Button("y Confirm", StateFocus, false), th.Button("n Cancel", StateNormal, false)),
+		Center(Buttons(th.Button("y Rerun", StateFocus, false), th.Button("n Cancel", StateNormal, false)), Width(confirmBody)),
 	}})
-	quitButtons := Buttons(th.Button("Yes", StateNormal, true), th.Button("No", StateFocus, true))
-	danger := th.Modal(Modal{Width: half, Fit: true, Danger: true, Rows: []string{
-		Center(th.Tone(ToneError, true).Render("Quit runny?"), Width(quitButtons)),
-		quitButtons,
+	quitBody := "3 targets are still running."
+	danger := th.Modal(Modal{Title: "Quit runny?", Width: half, Fit: true, Danger: true, Rows: []string{
+		quitBody,
+		"",
+		Center(Buttons(th.Button("y Quit", StateFocus, true), th.Button("n Stay", StateNormal, false)), Width(quitBody)),
 	}})
 	out = append(out, strings.Split(Columns(confirm, danger), "\n")...)
 

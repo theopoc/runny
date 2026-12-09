@@ -14,12 +14,17 @@ RUNNY_ASCII=1 runny --showcase   # ASCII glyphs
 
 ## Principles
 
-1. **The terminal owns the background.** `fg`, `bg` and `bg.elevated` are the
-   terminal defaults and are never painted. Chrome, panels, modals and messages
-   are foreground-only. A fill appears in exactly three places: the current row
-   of a selectable list, selected text, and the cursor cell.
-2. **One accent.** Violet means "this is where you are": focused border, panel
-   title, shortcut keys, the current row. Nothing else uses it.
+1. **Surfaces, not boxes.** With 256 colors or more the screen is built from
+   flat painted surfaces: cards for controls, wells for content, raised
+   surfaces for modals, pills for statuses, keycaps for shortcuts. The base
+   background stays the terminal's own and is never painted. Below 256 colors
+   (16 colors, `NO_COLOR`, plain text) the same layout falls back to rounded
+   borders, `[key]` brackets and reverse video, with no fill outside the
+   current row, selected text and the cursor cell. `th.Painted()` tells which
+   skin is active; components pick the skin themselves.
+2. **One accent.** Violet means "this is where you are": the `runny` badge,
+   the focused card title, the active view, shortcut keys, the bar on the
+   current row. Nothing else uses it.
 3. **Color never carries meaning alone.** Every status has a glyph and a word.
    Focus has a bold title, and a `▸` marker when there is no color at all.
 4. **Degrade, do not break.** The same screen renders in truecolor, 256 colors,
@@ -39,31 +44,47 @@ RUNNY_ASCII=1 runny --showcase   # ASCII glyphs
 | Token | Role | Dark | Light | 16-color |
 | --- | --- | --- | --- | --- |
 | `fg` | body text | terminal default | terminal default | default |
-| `fg.muted` | secondary text, labels | `#A9B1C6` | `#3F3F46` | white / bright black |
-| `fg.subtle` | hints, placeholders, disabled | `#8B93A7` | `#646B79` | bright black |
+| `fg.muted` | secondary text, labels | `#A2A7C4` | `#3F3F46` | white / bright black |
+| `fg.subtle` | hints, placeholders, disabled | `#8C92B4` | `#646B79` | bright black |
 | `bg` | screen | terminal default | terminal default | default |
-| `bg.elevated` | modals | terminal default | terminal default | default |
-| `border` | unfocused panel | `#6B7388` | `#8B93A1` | bright black / white |
-| `border.focus` | focused panel, modal | accent | accent | magenta |
-| `accent` | focus, keys, titles | `#A78BFA` | `#6D28D9` | bright magenta / magenta |
-| `success` | succeeded | `#4ADE80` | `#166534` | bright green / green |
-| `warning` | running, needs attention | `#FBBF24` | `#92400E` | bright yellow / yellow |
-| `error` | failed, destructive | `#FB7185` | `#BE123C` | bright red / red |
-| `info` | queued, notices | `#93C5FD` | `#1D4ED8` | bright blue / blue |
-| `selection` | current row, selected text | accent fill, dark text | accent fill, white text | reverse video |
+| `border` | unfocused panel (16 colors and below) | `#6B7388` | `#8B93A1` | bright black / white |
+| `border.focus` | focused panel, modal (16 colors and below) | accent | accent | magenta |
+| `accent` | focus, keys, titles | `#B4A0FF` | `#6D28D9` | bright magenta / magenta |
+| `success` | succeeded | `#6EE7A0` | `#166534` | bright green / green |
+| `warning` | cancelled, needs attention | `#F9C96A` | `#92400E` | bright yellow / yellow |
+| `error` | failed, destructive | `#FF8FA3` | `#BE123C` | bright red / red |
+| `info` | running, notices | `#8CC8FF` | `#1D4ED8` | bright blue / blue |
+| `selection` | selected text, focused button | accent fill, dark text | accent fill, white text | reverse video |
 
-Text tokens meet WCAG AA (4.5:1) on common dark and light backgrounds in
-truecolor and 256 colors; text on the selection, error and warning fills does
-too. Borders stay above 2.5:1. `theme_test.go` enforces this.
+Surfaces, painted with 256 colors or more:
+
+| Token | Role | Dark | Light |
+| --- | --- | --- | --- |
+| `surface.card` | header, command bar, cards | `#1F2130` | `#EEF0F7` |
+| `surface.well` | output, details, input rows | `#111219` | `#F7F8FC` |
+| `surface.raised` | modals, keycaps, chips, active view | `#2D3047` | `#DDE1F0` |
+| `surface.high` | resting buttons on a modal | `#3D4160` | `#C8CDE3` |
+| `surface.cursor` | current row of a list | `#433F62` | `#E2DCF6` |
+| `on.surface` | body text on a surface | `#DCDFF2` | `#1D2033` |
+| `track` | empty progress segment | `#4A4F70` | `#B9BED6` |
+
+A pill tints its tone into the surface it sits on (18% dark, 12% light).
+Subtle text is lifted to muted on raised surfaces, and subtle and muted text
+to the row foreground on the current row, so nothing loses contrast.
+
+Text tokens meet WCAG AA (4.5:1) on common dark and light backgrounds and on
+every surface, pill and the current row, in truecolor and 256 colors; text on
+the selection, error and warning fills does too. Borders stay above 2.5:1.
+`theme_test.go` enforces this.
 
 Degradation:
 
 | Terminal | Result |
 | --- | --- |
-| truecolor | hex values above |
-| 256 colors | nearest xterm index, picked by hand per token |
-| 16 colors | basic ANSI colors; fills become reverse video |
-| `NO_COLOR` set (any value) | no color; bold, faint, underline and reverse only |
+| truecolor | hex values above, painted surfaces |
+| 256 colors | nearest xterm index, picked by hand per token, painted surfaces |
+| 16 colors | basic ANSI colors; borders instead of surfaces, `[key]` brackets, reverse-video current row |
+| `NO_COLOR` set (any value) | no color; borders, bold, faint, underline and reverse only |
 | not a terminal, `TERM=dumb` | no escape sequence at all; focus and selection use glyph markers |
 | `RUNNY_ASCII=1`, `TERM=linux`, non-UTF-8 locale | ASCII glyph set |
 
@@ -82,7 +103,9 @@ the split).
 
 ### Borders
 
-One border style, rounded, for every role. The role changes the color only.
+Borders are the fallback skin, drawn when surfaces cannot be painted (16
+colors and below). One border style, rounded, for every role. The role changes
+the color only.
 
 | Role | Border | Title |
 | --- | --- | --- |
@@ -121,13 +144,15 @@ ASCII fallback: `+`, `-`, `|`.
 | idle | `○` | `o` |
 | skipped | `–` | `-` |
 | cancelled | `⊘` | `/` |
-| current row | `›` | `>` |
-| checkbox | `[●]` `[-]` `[ ]` | `[x]` `[-]` `[ ]` |
+| current row | `▌` on a surface, `›` otherwise | `\|`, `>` |
+| command prompt | `❯` | `>` |
+| target mark | `◆` selected, `◇` not, `◈` partly | `x`, `o`, `-` |
+| progress, meter | `━` `─`, `▇` | `=` `-`, `#` |
 | toggle | `●` on, `○` off, `◇` locked | `*`, `o`, `#` |
 | tree | `▸` folded, `▾` open | `+`, `-` |
 | truncation | `…` | `...` |
 | separator | `·` | `\|` |
-| scroll | `↑` `↓` `↕` | `^` `v` `^v` |
+| scroll | `↑` `↓` `↑↓` | `^` `v` `^v` |
 
 Statuses are mapped once, in `internal/tui/status.go`: a status has one tone,
 one glyph and one label everywhere it appears.
@@ -144,9 +169,28 @@ th := theme.New(theme.Options{Mode: theme.Dark, Profile: colorprofile.TrueColor}
 
 Inside the TUI, use the model's theme: `m.th`.
 
-### Header and status bar
+### Surfaces
 
 ```go
+th.Painted()                               // true with 256 colors or more
+th.On(theme.SurfaceCard, line, width)      // paint a line, padded to width
+th.Pill(theme.ToneSuccess, "✓ 3 ok")       // tinted status capsule
+th.Chip("workers 4")                       // neutral capsule on a raised surface
+th.Keycap("enter")                         // shortcut key; "[enter]" unpainted
+th.Capsules(pill, chip)                    // capsules side by side
+th.SplitRow(left, leftWidth, right)        // two cards on one line
+```
+
+`On` keeps the surface across the resets of whatever it wraps, so any styled
+line can sit on any surface. Unpainted, every helper returns plain
+foreground-only text.
+
+### Header, progress and status
+
+```go
+th.Header(theme.Header{App: "runny", Tabs: tabs, Active: 0, Right: context, Width: w})
+th.Segments([]theme.Segment{{Tone: theme.ToneSuccess, Count: 3}}, width) // run progress
+th.Meter(seconds, longest, current)              // duration bar of a target row
 th.Bar(left, right, width)                       // one line, left truncated first
 th.Join("● 1 running", "✓ 3 ok")                 // parts joined by the separator
 th.Badge(theme.ToneSuccess, true, th.Sym.Success, "ok")
@@ -156,10 +200,15 @@ th.Badge(theme.ToneSuccess, true, th.Sym.Success, "ok")
 
 ```go
 lines := th.Panel(theme.Panel{
-	Title: "Tasks", Rows: rows, Width: 40, Height: 12,
+	Title: "TARGETS", Meta: "3 of 4", Aside: "/ filter",
+	Rows: rows, Width: 40, Height: 12,
 	State: theme.StateFocus, // StateNormal, StateFocus, StateError
+	Well:  false,            // true for content: output, details
 })
 ```
+
+Painted, a panel is a card (or a well) with its title, meta and aside on the
+first line. Unpainted, it is a rounded border with the title in it.
 
 Content width is `Width - theme.PanelChromeWidth`; content height is
 `Height - theme.PanelChromeHeight`.
@@ -260,7 +309,8 @@ th.Divider()        // vertical separator between two panes
 th.HelpBar([]theme.Hint{{Key: "space", Label: "Select"}, {Key: "?", Label: "Help"}}, width)
 ```
 
-Renders ` [space] Select  [?] Help`. When the bar is too wide, the longest
+Renders keycaps (` space  select   ?  help`), or `[space] select  [?] help`
+without painted surfaces. Labels are lowercase. When the bar is too wide, the longest
 labels shrink first and keys stay visible. Screens should offer shorter hint
 sets for narrow terminals (`fittingHints` in `model.go`) so labels are rarely
 truncated.
@@ -283,7 +333,8 @@ All helpers are ANSI-aware: widths are measured in terminal cells.
 | --- | --- |
 | `↑` `↓`, `j` `k` | move in a list |
 | `g` `G` | first, last |
-| `tab` | next pane or choice |
+| `tab` | next pane or choice; completes the command from history while editing |
+| `1` `2` `3` | Run, History, Options view |
 | `enter` | confirm, run, open |
 | `esc` | close the current mode, clear the filter |
 | `q` | quit (asks when runs are active) |
@@ -304,7 +355,8 @@ A new screen must keep these meanings and list its shortcuts in the help bar.
 | `m.statusView(status)` for any status | a local status-to-color switch |
 | `m.th.Truncate(text, width)` | slicing strings or ending with `~` |
 | `theme.Space2` | a bare `2` for a gap |
-| `StateSelected` for the current row of a list | a fill on a panel, title or message |
+| `StateSelected` for the current row of a list | a fill painted by hand in a screen |
+| `th.On`, `th.Panel`, `th.Modal` for a surface | a background on the base screen, or any fill below 256 colors |
 | `StateFocus` for the current control of a form | reverse video to show focus |
 | a tone plus a glyph plus a word | color as the only signal |
 | read `m.th` at render time | cache a rendered style across theme changes |
@@ -321,6 +373,7 @@ A new screen must keep these meanings and list its shortcuts in the help bar.
   UPDATE_GOLDEN=1 go test ./internal/tui
   ```
 
-- `theme_test.go` rejects a background outside selection styles, a contrast
+- `theme_test.go` rejects a background outside surfaces and selections (and
+  any background at all below 256 colors, selections aside), a contrast
   below AA, a glyph without an ASCII fallback and a component wider than asked.
   `screens_test.go` renders each screen under every palette and color depth.

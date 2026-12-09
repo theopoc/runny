@@ -1,24 +1,24 @@
-╭─ Tasks╭─ Keymap ─────────────────────────────────────────────────────╮───────╮
-│ DIRECT│ Tasks                                                        │  TIME │
-│ showin│   up/down · j/k move           n/N next/prev match           │       │
-│ › [●] │   g/G first/last               space toggle select tree      │     — │
-│   [●] │   a select/unselect all        f/r/o failed/running/ok       │     — │
-│   [ ] │   left/right · h/l fold/unfold enter run selected            │     — │
-│   [●] │   del/x cancel selected                                      │     — │
-│       │                                                              │       │
-│       │ Global                                                       │       │
-│       │   ? keymap                     / filter                      │       │
-│       │   : run command                O options                     │       │
-│       │   ctrl+p palette               H history                     │       │
-│       │   q quit                       tab tasks/output              │       │
-│       │   z maximize panel / split     esc close mode                │       │
-│       │   ctrl+c confirm quit                                        │       │
-│       │                                                              │       │
-│       │ Options                                                      │       │
-│       │   O open/close                 left/right category           │       │
-│       │   h/l category                 1/2/3 category                │       │
-│       │   up/down choose               j/k choose                    │       │
-│       │ … more, resize terminal for full view                        │       │
-╰───────╰──────────────────────────────────────────────────────────────╯───────╯
- ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                        follow:on
- [?] Close  [q] Close  [esc] Close  [H] History
+ runny                                                                       ?
+ ❯ pnpm   Keymap                                                        st off
+━━━━━━━━                                                                ━━━━━━━━
+ ✓ 1 ok   Tasks                                                            ready
+  TARGET    up/down · j/k move           n/N next/prev match            filter
+            g/G first/last               space toggle select tree
+▌ ◆ ▾ ap    a select/unselect all        f/r/o failed/running/ok
+  ◆         left/right · h/l fold/unfold enter run selected
+  ◇   we    del/x cancel selected
+  ◆   wo
+          Global
+            ? keymap                     / filter
+            : run command                ctrl+p palette
+            1/2/3 switch view            tab tasks/output
+            z maximize panel / split     esc close mode
+            q · ctrl+c quit
+
+          Options
+            3/O open                     up/down · j/k choose
+            space/enter toggle           +/- adjust workers
+            a workers auto               esc close
+          … more, resize terminal for full view
+
+  ?  close   esc  close   2  history

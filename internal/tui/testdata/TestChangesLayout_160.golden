@@ -1,16 +1,6 @@
-╭─ Tasks ─────────────────────────────────────────────────────────╮
-│ DIRECTORY                       STATUS         TIME     CHANGES │
-│ showing 1-4 of 4 • · P plan / A apply                           │
-│ › [●]   production              ✓ ok              —  P +3 ~2 -1 │
-│   [ ]   staging                 ✓ ok              —  A +0 ~0 -0 │
-│   [ ]   failed                  ✗ failed          —             │
-│   [ ]   unknown                 ✓ ok              —           — │
-│                                                                 │
-│                                                                 │
-│                                                                 │
-│                                                                 │
-│                                                                 │
-│                                                                 │
-│                                                                 │
-│                                                                 │
-╰─────────────────────────────────────────────────────────────────╯
+  TARGETS  1 of 4                                      P plan / A apply
+  DIRECTORY                             STATUS         TIME     CHANGES
+▌ ◆   production                        ✓ ok              —  P +3 ~2 -1
+  ◇   staging                           ✓ ok              —  A +0 ~0 -0
+  ◇   failed                            ✗ failed          —
+  ◇   unknown                           ✓ ok              —           —

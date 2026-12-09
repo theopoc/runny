@@ -176,11 +176,11 @@ func TestScreensRespectColorProfile(t *testing.T) {
 // TestOverlaysPaintNoBackgroundOutsideSelections covers the screens that have
 // no row or text selection: nothing on them may set a background.
 func TestOverlaysPaintNoBackgroundOutsideSelections(t *testing.T) {
-	fixtures := screenFixtures(theme.Default())
+	fixtures := screenFixtures(ansi16Theme())
 	for _, name := range []string{"empty", "help", "confirm_cancel", "error", "notice"} {
 		for _, size := range screenSizes {
 			model, _ := updateWindowSize(fixtures[name](), size.width, size.height)
-			chrome := []string{model.renderRunContext(size.width), model.renderDashboard(size.width), model.renderFooter(size.width)}
+			chrome := []string{strings.Join(model.renderRunTop(size.width, size.height), "\n"), model.renderFooter(size.width)}
 			if name == "help" || name == "empty" {
 				chrome = append(chrome, model.View().Content)
 			}
