@@ -13,10 +13,12 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/theopoc/runny/internal/core"
 	"github.com/theopoc/runny/internal/history"
 	runpkg "github.com/theopoc/runny/internal/run"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type Focus int
@@ -40,10 +42,15 @@ type Options struct {
 	CommandHistoryPath string
 	FilterHistoryPath  string
 	RunHistoryPath     string
-	startRun           startRunFunc
-	lifecycleCtx       context.Context
-	programOptions     []tea.ProgramOption
-	clipboardCopy      clipboardCopyFunc
+	// Theme is the resolved design system; nil selects theme.Default.
+	Theme *theme.Theme
+	// DetectBackground asks the terminal for its background color at startup
+	// and switches between the light and dark palettes accordingly.
+	DetectBackground bool
+	startRun         startRunFunc
+	lifecycleCtx     context.Context
+	programOptions   []tea.ProgramOption
+	clipboardCopy    clipboardCopyFunc
 }
 
 type activeRun interface {
@@ -151,6 +158,8 @@ type Model struct {
 	paneResizeGrabOffset   int
 	paneResizeStartX       int
 	paneResizeMoved        bool
+	th                     *theme.Theme
+	detectBackground       bool
 	now                    func() time.Time
 }
 
@@ -185,7 +194,13 @@ func NewModel(opts Options) Model {
 			return copyToSystemClipboard(ctx, text, system)
 		}
 	}
+	th := opts.Theme
+	if th == nil {
+		th = theme.Default()
+	}
 	model := Model{
+		th:                 th,
+		detectBackground:   opts.DetectBackground,
 		Command:            opts.Command,
 		Targets:            opts.Targets,
 		Status:             status,
@@ -252,7 +267,25 @@ func NewModel(opts Options) Model {
 	return model
 }
 
-func (m Model) Init() tea.Cmd { return nil }
+func (m Model) Init() tea.Cmd {
+	if m.detectBackground {
+		return tea.RequestBackgroundColor
+	}
+	return nil
+}
+
+// retheme rebuilds the design system after the terminal reported its
+// background or color profile. A monochrome theme is never upgraded: it was
+// chosen because of NO_COLOR or a terminal without color support.
+func (m *Model) retheme(mode theme.Mode, profile colorprofile.Profile) {
+	if !m.th.HasColor() {
+		profile = m.th.Profile
+	}
+	if mode == m.th.Mode && profile == m.th.Profile {
+		return
+	}
+	m.th = theme.New(theme.Options{Mode: mode, Profile: profile, ASCII: !m.th.Unicode})
+}
 
 type runEventMsg struct {
 	event runpkg.Event
@@ -290,6 +323,20 @@ var paletteCommands = []paletteCommand{
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.BackgroundColorMsg:
+		if m.detectBackground {
+			mode := theme.Light
+			if msg.IsDark() {
+				mode = theme.Dark
+			}
+			m.retheme(mode, m.th.Profile)
+		}
+		return m, nil
+	case tea.ColorProfileMsg:
+		m.retheme(m.th.Mode, msg.Profile)
+		return m, nil
+	}
 	if saved, ok := msg.(filterHistorySavedMsg); ok {
 		if saved.err != nil {
 			m.Notice = saved.err.Error()

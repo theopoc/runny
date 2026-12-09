@@ -33,6 +33,40 @@ func TestRunHelpDoesNotAdvertiseAuto(t *testing.T) {
 	}
 }
 
+func TestRunShowcasePrintsPlainComponentsWhenPiped(t *testing.T) {
+	var out bytes.Buffer
+	code := Run(Options{Args: []string{"--showcase", "--theme", "light"}, Stdout: &out, Stderr: &out, WorkDir: t.TempDir(), HomeDir: t.TempDir()})
+	if code != 0 {
+		t.Fatalf("code = %d output=%s", code, out.String())
+	}
+	for _, want := range []string{"runny design system", "light theme", "Help bar", "Empty state"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("showcase missing %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "\x1b") {
+		t.Fatalf("showcase written to a pipe must not contain escape sequences:\n%q", out.String())
+	}
+}
+
+func TestRunRejectsUnknownTheme(t *testing.T) {
+	var out bytes.Buffer
+	code := Run(Options{Args: []string{"--theme", "sepia"}, Stdout: &out, Stderr: &out, WorkDir: t.TempDir(), HomeDir: t.TempDir()})
+	if code != 2 || !strings.Contains(out.String(), "theme must be auto, dark or light") {
+		t.Fatalf("code = %d output=%s", code, out.String())
+	}
+}
+
+func TestRunHelpDocumentsThemeAndShowcase(t *testing.T) {
+	var out bytes.Buffer
+	Run(Options{Args: []string{"--help"}, Stdout: &out, Stderr: &out})
+	for _, want := range []string{"--theme MODE", "--showcase"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("help missing %q:\n%s", want, out.String())
+		}
+	}
+}
+
 func TestRunRejectsAutoMode(t *testing.T) {
 	var out bytes.Buffer
 	code := Run(Options{Args: []string{"--auto"}, Stdout: &out, Stderr: &out})

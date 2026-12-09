@@ -118,6 +118,19 @@ func TestParseTracksExplicitFalseBooleanFlags(t *testing.T) {
 	}
 }
 
+func TestParseThemeAndShowcase(t *testing.T) {
+	opts, err := Parse([]string{"--theme", "light", "--showcase"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Theme != "light" || !opts.ThemeSet || !opts.Showcase {
+		t.Fatalf("theme = %q set=%v showcase=%v", opts.Theme, opts.ThemeSet, opts.Showcase)
+	}
+	if opts, _ := Parse(nil); opts.ThemeSet || opts.Showcase {
+		t.Fatalf("theme and showcase should default to unset: %+v", opts)
+	}
+}
+
 func TestParseRejectsAutoFlag(t *testing.T) {
 	if _, err := Parse([]string{"--auto"}); err == nil {
 		t.Fatal("expected --auto to be rejected")

@@ -89,7 +89,7 @@ func (th *Theme) panelStyles(state State) (border, title lipgloss.Style) {
 	case StateFocus, StateSelected:
 		return th.Text.BorderFocus, th.Text.Title
 	case StateError:
-		return th.Text.BorderError, th.Text.Error.Bold(true)
+		return th.Text.BorderError, th.Tone(ToneError, true)
 	case StateDisabled:
 		return th.Text.Disabled, th.Text.Disabled
 	default:
@@ -445,6 +445,9 @@ func (th *Theme) Button(label string, state State, danger bool) string {
 	inner := Gap(Space1) + label + Gap(Space1)
 	switch state {
 	case StateFocus, StateSelected:
+		if th.plain() {
+			return "[" + th.Sym.Cursor + label + Gap(Space1) + "]"
+		}
 		if danger {
 			inner = th.Text.Danger.Render(inner)
 		} else {
@@ -469,7 +472,9 @@ func Buttons(buttons ...string) string {
 func (th *Theme) Tabs(labels []string, active int) string {
 	tabs := make([]string, len(labels))
 	for i, label := range labels {
-		if i == active {
+		if i == active && th.plain() {
+			tabs[i] = "[" + label + "]"
+		} else if i == active {
 			tabs[i] = th.Text.TabActive.Render(label)
 		} else {
 			tabs[i] = th.Text.Muted.Render(label)

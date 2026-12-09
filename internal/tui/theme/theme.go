@@ -42,6 +42,8 @@ type Theme struct {
 //   - italic: placeholders and empty-state hints
 //   - underline: the active tab and, without color, search matches
 //   - reverse: the text cursor cell and, without 256 colors, selections
+//
+// On a dumb terminal or a pipe no attribute is emitted at all.
 type TextStyles struct {
 	Body        lipgloss.Style // fg
 	Strong      lipgloss.Style // fg + bold
@@ -102,9 +104,19 @@ func (th *Theme) hasFills() bool {
 	return th.Profile >= colorprofile.ANSI256
 }
 
+// plain reports whether the output cannot render any SGR attribute: it is not
+// a terminal, or it is a dumb one. Every style is then a no-op and components
+// fall back to glyph markers.
+func (th *Theme) plain() bool {
+	return th.Profile <= colorprofile.NoTTY
+}
+
 func (th *Theme) textStyles() TextStyles {
 	c := th.Color
 	base := lipgloss.NewStyle()
+	if th.plain() {
+		return TextStyles{}
+	}
 	styles := TextStyles{
 		Body:        base,
 		Strong:      base.Bold(true),
@@ -124,7 +136,7 @@ func (th *Theme) textStyles() TextStyles {
 		BorderFocus: base.Foreground(c.BorderFocus),
 		BorderError: base.Foreground(c.Error),
 		Cursor:      base.Reverse(true),
-		TabActive:   base.Foreground(c.Accent).Bold(true).Underline(true),
+		TabActive:   base.Foreground(c.Accent).Bold(true).Underline(true).UnderlineSpaces(true),
 	}
 	if th.hasFills() {
 		styles.Selection = base.Foreground(c.OnSelection).Background(c.Selection).Bold(true)
@@ -133,7 +145,7 @@ func (th *Theme) textStyles() TextStyles {
 	} else {
 		styles.Selection = base.Reverse(true).Bold(true)
 		styles.Danger = base.Foreground(c.Error).Reverse(true).Bold(true)
-		styles.Match = base.Foreground(c.Warning).Bold(true).Underline(true)
+		styles.Match = base.Foreground(c.Warning).Bold(true).Underline(true).UnderlineSpaces(true)
 	}
 	if !th.HasColor() {
 		// Without color, hierarchy relies on attributes alone.
@@ -179,7 +191,7 @@ func (th *Theme) Tone(tone Tone, strong bool) lipgloss.Style {
 	default:
 		style = th.Text.Body
 	}
-	if strong {
+	if strong && !th.plain() {
 		style = style.Bold(true)
 	}
 	return style

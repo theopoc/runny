@@ -84,14 +84,15 @@ func TestColorsDegradeWithProfile(t *testing.T) {
 		if use := scanSGR(rendered(colorprofile.ANSI)); use.truecolor || use.indexed || !use.basic || use.background {
 			t.Fatalf("%s 16-color theme should emit only basic foreground colors: %+v", mode, use)
 		}
-		for _, profile := range []colorprofile.Profile{colorprofile.ASCII, colorprofile.NoTTY} {
-			use := scanSGR(rendered(profile))
-			if use.truecolor || use.indexed || use.basic || use.background {
-				t.Fatalf("%s %s theme should emit no color: %+v", mode, profile, use)
-			}
-			if !use.any || !use.reverse {
-				t.Fatalf("%s %s theme should keep bold, faint and reverse attributes: %+v", mode, profile, use)
-			}
+		use := scanSGR(rendered(colorprofile.ASCII))
+		if use.truecolor || use.indexed || use.basic || use.background {
+			t.Fatalf("%s monochrome theme should emit no color: %+v", mode, use)
+		}
+		if !use.any || !use.reverse {
+			t.Fatalf("%s monochrome theme should keep bold, faint and reverse attributes: %+v", mode, use)
+		}
+		if plain := rendered(colorprofile.NoTTY); strings.Contains(plain, "\x1b") {
+			t.Fatalf("%s theme must not emit escape sequences without a terminal", mode)
 		}
 	}
 }
@@ -283,6 +284,22 @@ func TestFocusIsVisibleWithoutColor(t *testing.T) {
 	row := th.ListRow("row", 10, StateSelected)
 	if use := scanSGR(row); !use.reverse || use.background {
 		t.Fatalf("selected row must be bold reverse without color: %q", row)
+	}
+}
+
+func TestPlainOutputMarksFocusWithGlyphs(t *testing.T) {
+	th := New(Options{Profile: colorprofile.NoTTY})
+	if got := th.Button("Yes", StateFocus, true); got != "[›Yes ]" {
+		t.Fatalf("plain focused button = %q", got)
+	}
+	if got := th.Button("No", StateNormal, true); got != "[ No ]" {
+		t.Fatalf("plain resting button = %q", got)
+	}
+	if got := th.Tabs([]string{"Runs", "Commands"}, 1); got != "Runs  [Commands]" {
+		t.Fatalf("plain tabs = %q", got)
+	}
+	if got := th.Panel(Panel{Title: "Tasks", Width: 20, State: StateFocus})[0]; !strings.Contains(got, "▸ Tasks") {
+		t.Fatalf("plain focused panel = %q", got)
 	}
 }
 

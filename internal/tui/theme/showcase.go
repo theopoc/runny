@@ -156,7 +156,7 @@ func Showcase(th *Theme, width int) string {
 	}})
 	quitButtons := Buttons(th.Button("Yes", StateNormal, true), th.Button("No", StateFocus, true))
 	danger := th.Modal(Modal{Width: half, Fit: true, Danger: true, Rows: []string{
-		Center(th.Text.Error.Bold(true).Render("Quit runny?"), Width(quitButtons)),
+		Center(th.Tone(ToneError, true).Render("Quit runny?"), Width(quitButtons)),
 		quitButtons,
 	}})
 	out = append(out, strings.Split(Columns(confirm, danger), "\n")...)
@@ -172,7 +172,7 @@ func Showcase(th *Theme, width int) string {
 	out = append(out, strings.Split(toasts, "\n")...)
 
 	section("Spinner / progress",
-		Indent("spinner "+th.Text.Warning.Bold(true).Render(strings.Join(sym.Spinner, " "))),
+		Indent("spinner "+th.Tone(ToneWarning, true).Render(strings.Join(sym.Spinner, " "))),
 		Indent("progress "+th.Progress(3, 7, 28)),
 	)
 
