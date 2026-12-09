@@ -1,0 +1,40 @@
+ command: pnpm test · targets: 3/4 selected · mode: parallel · workers: auto
+╭─ Tasks ────────────────────────────────────────╮  ╭─ Output — api [OK] · follow:on · 3 lines ──────────────────────╮
+│ DIRECTORY                  STATUS         TIME │  │ compiling                                                      │
+│ showing 1-4 of 4 •                             │  │ error: build failed                                            │
+│ › [●] ▾ api                ✓ ok              — │  │ done                                                           │
+│   [●]     api/cmd          ✗ failed          — │  │                                                                │
+│   [ ]   web                ○ idle            — │  │                                                                │
+│   [●]   worker             ⊘ cancelled       — │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+╰────────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed · • selected 3 target(s)                                       follow:on
+ [R] Failed  [:] Command  [space] Select  [f/r/o] Status  [O] Options  [x] Cancel  [tab] Output  [?] Help  [q] Quit

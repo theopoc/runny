@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbletea/v2"
 	"github.com/theopoc/runny/internal/core"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type sessionOption int
@@ -176,62 +177,70 @@ func (m *Model) setWorkersAuto() {
 	m.Notice = "workers set to auto"
 }
 
+// Options modal layout.
+const (
+	optionsModalMaxWidth   = 68
+	optionsNarrowTabsWidth = 40
+	optionStateWidth       = 12
+	optionMinLabelWidth    = 8
+)
+
 func (m Model) renderOptionsOverlay(width, _ int) string {
 	m.normalizeOptionsSelection()
-	boxWidth := min(68, max(52, width*2/3))
-	contentWidth := max(1, boxWidth-4)
+	boxWidth := min(optionsModalMaxWidth, max(theme.ModalMinWidth, width*2/3))
+	contentWidth := max(1, boxWidth-theme.PanelChromeWidth)
 	rows := []string{m.renderOptionsTabs(contentWidth), ""}
 	category := sessionOptionCategories[m.OptionsTab]
 	for _, option := range category.options {
 		rows = append(rows, m.renderSessionOptionRow(option, contentWidth))
 	}
-	rows = append(rows, "", subtleStyle.Render(strings.Repeat("─", contentWidth)))
+	rows = append(rows, "", m.th.Rule(contentWidth))
 	rows = append(rows, m.renderSessionOptionDetail(sessionOptions[m.OptionsPos], contentWidth)...)
-	return strings.Join(boxLines(boxWidth, len(rows)+2, "Options · session", rows, false), "\n")
+	title := "Options" + m.th.Sym.Sep() + "session"
+	return strings.Join(m.th.Modal(theme.Modal{Title: title, Rows: rows, Outer: boxWidth}), "\n")
 }
 
 func (m Model) renderOptionsTabs(width int) string {
 	labels := make([]string, 0, len(sessionOptionCategories))
 	for index, category := range sessionOptionCategories {
 		name := category.name
-		if width < 40 {
+		if width < optionsNarrowTabsWidth {
 			name = category.narrow
 		}
-		label := fmt.Sprintf("%d %s", index+1, name)
-		if index == m.OptionsTab {
-			label = sectionStyle.Render("[" + label + "]")
-		} else {
-			label = subtleStyle.Render(label)
-		}
-		labels = append(labels, label)
+		labels = append(labels, fmt.Sprintf("%d %s", index+1, name))
 	}
-	return " " + strings.Join(labels, "   ")
+	return theme.Gap(theme.Space1) + m.th.Tabs(labels, m.OptionsTab)
 }
 
+// renderSessionOptionRow renders one setting. Settings are form controls, not
+// list selections: the current one is marked by the cursor and the accent
+// color, never by a fill.
 func (m Model) renderSessionOptionRow(option sessionOption, width int) string {
-	selected := int(option) == m.OptionsPos
-	label := m.sessionOptionLabel(option)
-	if selected {
-		label = sectionStyle.Render(label)
+	current := int(option) == m.OptionsPos
+	state := theme.StateNormal
+	if current {
+		state = theme.StateFocus
 	}
-	prefix := "  "
-	if selected {
-		prefix = sectionStyle.Render("› ")
+	left := m.th.CursorPrefix(current) + m.sessionOptionLabel(option)
+	if width < optionStateWidth+theme.Space2+optionMinLabelWidth {
+		return m.th.ListRow(left, width, state)
 	}
-	return fixedStatusJoin(prefix+label, m.renderSessionOptionState(option), width)
+	labelWidth := width - optionStateWidth - theme.Space2
+	return m.th.ListRow(left, labelWidth+theme.Space2, state) + m.th.Truncate(m.renderSessionOptionState(option), optionStateWidth)
 }
 
 func (m Model) renderSessionOptionState(option sessionOption) string {
+	sym := m.th.Sym
 	if m.sessionOptionLocked(option) {
-		return subtleStyle.Render("◇ LOCKED")
+		return m.th.Text.Disabled.Render(sym.Locked + " LOCKED")
 	}
 	if option == optionWorkers {
-		return sectionStyle.Render(strings.ToUpper(m.sessionWorkersLabel()))
+		return m.th.Text.Title.Render(strings.ToUpper(m.sessionWorkersLabel()))
 	}
 	if m.sessionOptionEnabled(option) {
-		return sectionStyle.Render("● ON")
+		return m.th.Text.Title.Render(sym.On + " ON")
 	}
-	return subtleStyle.Render("○ OFF")
+	return m.th.Text.Muted.Render(sym.Off + " OFF")
 }
 
 func (m Model) sessionWorkersLabel() string {
@@ -248,7 +257,7 @@ func (m Model) renderSessionOptionDetail(option sessionOption, width int) []stri
 	} else if option == optionSaveLogs && m.DisableLogging {
 		detail = "Unavailable while Capture output is off."
 	}
-	return []string{truncateVisible(detail, width)}
+	return []string{m.th.Text.Muted.Render(m.th.Truncate(detail, width))}
 }
 
 func (m Model) sessionOptionLocked(option sessionOption) bool {

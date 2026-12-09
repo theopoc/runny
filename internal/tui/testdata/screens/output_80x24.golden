@@ -1,0 +1,24 @@
+ cmd: pnpm test · 3/4 selected · parallel/auto
+╭─ Output — api [OK] · follow:on · 3 lines ────────────────────────────────────╮
+│ compiling                                                                    │
+│ error: build failed                                                          │
+│ done                                                                         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                        follow:on
+ [y] Copy all  [pgup/pgdn] Scroll  [f] Follow  [tab] Tasks  [?] Help  [q] Quit

@@ -1,0 +1,40 @@
+ command: pnpm test · targets: 3/4 selected · mode: parallel · workers: auto
+╭─ Filter ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ re:[                                                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Tasks ────────────────────────────────────────╮  ╭─ Output — api [OK] · follow:on · 3 lines ──────────────────────╮
+│ DIRECTORY                  STATUS         TIME │  │ compiling                                                      │
+│ Invalid regex for /re:[                        │  │ error: build failed                                            │
+│   invalid regex: missing closing ]: `[`        │  │ done                                                           │
+│   edit query, ctrl+u clears filter, esc retur… │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+╰────────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                                                                follow:on
+ [type] Fuzzy  ['] Exact  [re:] Regex  [left/right] Edit  [up/down] History  [ctrl+u] Clear  [enter/esc] Tasks  [?] Help

@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 const (
@@ -38,7 +38,7 @@ func (m Model) paneDividerAt(x, y int) bool {
 	}
 	panelHeight, leftWidth, _ := m.panelDimensions(m.Width, m.Height)
 	panelTop := strings.Count(m.renderPanelPrefix(m.Width), "\n")
-	separatorWidth := lipgloss.Width(panelSeparator)
+	separatorWidth := theme.Space2
 	return x >= leftWidth && x < leftWidth+separatorWidth && y >= panelTop && y < panelTop+panelHeight
 }
 

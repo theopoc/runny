@@ -1,0 +1,24 @@
+ cmd: pnpm test · 3/4 selected · parallel/auto
+╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
+│ DIRECTORY                                                STATUS         TIME │
+│ showing 1-4 of 4 •                                                           │
+│ › [●] ▾ api                                              ✓ ok              — │
+│   [●]     api/cmd                                        ✗ failed          — │
+│   [ ]   web                                              ○ idle            — │
+│   [●]   worker                                           ⊘ cancelled       — │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ●0 · ◌0 · ✓1 · ✗1 · ✗ command is empty; press : to edit               follow:on
+ [R] Failed  [space] Sel  [f/r/o]  [O] Op  [tab] Out  [?] Help  [q] Quit

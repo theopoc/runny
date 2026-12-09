@@ -1,0 +1,40 @@
+╭─ Tasks ────────────────────────────────────────╮  ╭─ Output — api [OK] · follow:on · 3 lines ──────────────────────╮
+│ DIRECTORY                  STATUS         TIME │  │ compiling                                                      │
+│ showing 1-4 of 4 •                             │  │ error: build failed                                            │
+│ › [●] ▾ api                ✓ ok              — │  │ done                                                           │
+│   [●]     api/cmd          ✗ failed          — │  │                                                                │
+│   [ ]   web                ○ idle            — │  │                                                                │
+│   [●]   worker             ⊘ cancelled       — │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                         ╭─ Options · session ──────────────────────────────────────────────╮                       │
+│                         │  1 Execution  2 Logging  3 Display                               │                       │
+│                         │                                                                  │                       │
+│                         │ › Serial execution                                  ○ OFF        │                       │
+│                         │   Workers                                           AUTO         │                       │
+│                         │   Stop on first failure                             ○ OFF        │                       │
+│                         │                                                                  │                       │
+│                         │ ──────────────────────────────────────────────────────────────── │                       │
+│                         │ Runs targets one by one. Workers becomes auto.                   │                       │
+│                         ╰──────────────────────────────────────────────────────────────────╯                       │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+╰────────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                                                                follow:on
+ [space/enter] Toggle  [left/right] Category  [up/down] Choose  [esc/O] Close  [?] Help

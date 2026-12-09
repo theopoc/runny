@@ -46,19 +46,19 @@ func (c *logLayoutCache) prepare(text string, width int) {
 	*c = logLayoutCache{text: text, width: width, lineCount: len(lines), viewport: model, errorRows: errors}
 }
 
-func (c *logLayoutCache) configured(text string, width, height, offset int, styled bool) viewport.Model {
+// configured returns the viewport laid out for text. When lineStyle is set,
+// rows are styled with lineStyle(true) for error lines and lineStyle(false)
+// for the others.
+func (c *logLayoutCache) configured(text string, width, height, offset int, lineStyle func(isError bool) lipgloss.Style) viewport.Model {
 	c.prepare(text, width)
 	model := c.viewport
 	model.SetHeight(max(1, height))
 	model.SetYOffset(offset)
-	if styled {
+	if lineStyle != nil {
 		// Capture immutable row metadata, not the cache or an entire Model.
 		errors := c.errorRows
 		model.StyleLineFunc = func(row int) lipgloss.Style {
-			if errors[row] {
-				return logErrorStyle
-			}
-			return logInfoStyle
+			return lineStyle(errors[row])
 		}
 	}
 	return model

@@ -1,0 +1,24 @@
+╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
+│ DIRECTORY                                                STATUS         TIME │
+│ showing 1-4 of 4 •                                                           │
+│ › [●] ▾ api                                              ⠋ running         — │
+│   [●]     api/cmd                                        ✗ failed          — │
+│   [ ]   web                                              ○ idle            — │
+│   [●]   worker                                           ◌ queued          — │
+│       ╭─ Cancel all ─────────────────────────────────────────────────╮       │
+│       │ 2 active target(s) will be cancelled.                        │       │
+│       │ breakdown 1 running, 1 queued                                │       │
+│       │ scope     running and queued targets only                    │       │
+│       │ targets   api, worker                                        │       │
+│       │                                                              │       │
+│       │ [ y Confirm ]  [ n Cancel ]                                  │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ● 1 running · ◌ 1 queued · ✓ 0 ok · ✗ 1 failed                        follow:on
+ [y] Confirm  [enter] Confirm  [n] Cancel  [esc] Cancel

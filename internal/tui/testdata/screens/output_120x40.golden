@@ -1,0 +1,40 @@
+ command: pnpm test · targets: 3/4 selected · mode: parallel · workers: auto
+╭─ Tasks ────────────────────────────────────────╮  ╭─ Output — api [OK] · follow:on · 3 lines ──────────────────────╮
+│ DIRECTORY                  STATUS         TIME │  │ compiling                                                      │
+│ showing 1-4 of 4 •                             │  │ error: build failed                                            │
+│ › [●] ▾ api                ✓ ok              — │  │ done                                                           │
+│   [●]     api/cmd          ✗ failed          — │  │                                                                │
+│   [ ]   web                ○ idle            — │  │                                                                │
+│   [●]   worker             ⊘ cancelled       — │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+╰────────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                                                                follow:on
+ [y] Copy all  [pgup/pgdn] Scroll  [f] Follow  [tab] Tasks  [?] Help  [q] Quit

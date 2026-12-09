@@ -1,0 +1,24 @@
+╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
+│ DIRECTORY                                                STATUS         TIME │
+│ showing 1-4 of 4 •                                                           │
+│ › [●] ▾ api                                              ✓ ok              — │
+│   [●]     api/cmd                                        ✗ failed          — │
+│   [ ] ╭─ Command palette ────────────────────────────────────────────╮     — │
+│   [●] │ : run                                                        │     — │
+│       │ 6 fuzzy match(es) · enter run · esc close · ↑↓ choose        │       │
+│       │                                                              │       │
+│       │ › run             run selected targets                       │       │
+│       │   rerun-failed    rerun failed targets with confirmation     │       │
+│       │   cancel          cancel selected running or queued targets  │       │
+│       │   workers N|auto  set max parallel target runs or auto       │       │
+│       │   history         open command and run history               │       │
+│       │   clear-filter    clear current filter                       │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                        follow:on
+ [enter] Choose  [up/down] Choose  [ctrl+u] Clear  [esc] Close  [?] Help

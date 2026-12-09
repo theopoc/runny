@@ -1,0 +1,40 @@
+╭─ Tasks ─────╭─ Keymap ─────────────────────────────────────────────────────────────────────────────────╮───────────╮
+│ DIRECTORY   │ Tasks                                                                                    │           │
+│ showing 1-4 │   up/down · j/k move           n/N next/prev match          g/G first/last               │           │
+│ › [●] ▾ api │   space toggle select tree     a select/unselect all        f/r/o failed/running/ok      │           │
+│   [●]     ap│   left/right · h/l fold/unfold enter run selected           del/x cancel selected        │           │
+│   [ ]   web │                                                                                          │           │
+│   [●]   work│ Global                                                                                   │           │
+│             │   ? keymap                     / filter                     : run command                │           │
+│             │   O options                    ctrl+p palette               H history                    │           │
+│             │   q quit                       tab tasks/output             z maximize panel / split     │           │
+│             │   esc close mode               ctrl+c confirm quit                                       │           │
+│             │                                                                                          │           │
+│             │ Options                                                                                  │           │
+│             │   O open/close                 left/right category          h/l category                 │           │
+│             │   1/2/3 category               up/down choose               j/k choose                   │           │
+│             │   space/enter toggle           +/- adjust workers           a workers auto               │           │
+│             │   esc close                                                                              │           │
+│             │                                                                                          │           │
+│             │ Input and filter                                                                         │           │
+│             │   : run command                type/backspace edit text     left/right cursor; shift se… │           │
+│             │   alt+left/right word; shift selects home/end edge; shift selects up/down input history… │           │
+│             │   ctrl+u clear                 / fuzzy filter               '/re: exact/regex filter     │           │
+│             │                                                                                          │           │
+│             │ Runs and status                                                                          │           │
+│             │   R rerun failed               spinner running              ◌ queued                     │           │
+│             │   ✓ ok                         ✗ failed                     ⊘ cancelled                  │           │
+│             │                                                                                          │           │
+│             │ Palette                                                                                  │           │
+│             │   run run                      options session options      workers N|auto workers       │           │
+│             │   serial serial                parallel parallel            failed select failed         │           │
+│             │   rerun-failed rerun failed    cancel cancel target         cancel-all cancel active     │           │
+│             │   history history              type fuzzy                   ' exact                      │           │
+│             │   enter choose                 esc close                                                 │           │
+│             │                                                                                          │           │
+│             │ History                                                                                  │           │
+│             │   H open history               [/] switch runs/commands     / search active tab          │           │
+│             │ … more, resize terminal for full view                                                    │           │
+╰─────────────╰──────────────────────────────────────────────────────────────────────────────────────────╯───────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                                                                follow:on
+ [?] Close  [q] Close  [esc] Close  [H] History

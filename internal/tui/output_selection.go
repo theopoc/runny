@@ -3,8 +3,9 @@ package tui
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
+
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type outputSelection struct {
@@ -91,7 +92,7 @@ func (m Model) outputContentRect() (outputRect, bool) {
 		return outputRect{}, false
 	}
 	panelHeight, leftWidth, rightWidth := m.panelDimensions(m.Width, m.Height)
-	panelX := leftWidth + lipgloss.Width(panelSeparator)
+	panelX := leftWidth + theme.Space2
 	panelWidth := rightWidth
 	if m.Zoom || m.compactMode(m.Width) {
 		if m.Focus != FocusLogs {
@@ -236,7 +237,7 @@ func (m Model) renderSelectedOutputRows(width, height int) []string {
 	rows := make([]string, 0, height)
 	for _, row := range selection.rows[offset:min(len(selection.rows), offset+height)] {
 		if row.synthetic != "" {
-			rows = append(rows, subtleStyle.Render(row.synthetic))
+			rows = append(rows, m.th.Text.Subtle.Render(row.synthetic))
 			continue
 		}
 		rows = append(rows, m.renderSelectedOutputRow(selection.snapshot, row, start, end, selected))
@@ -261,7 +262,7 @@ func (m Model) renderSelectedOutputRow(text string, row outputVisualRow, selecti
 		absoluteEnd := row.start + to
 		style := base
 		if absoluteStart < selectionEnd && absoluteEnd > selectionStart {
-			style = outputSelectionStyle
+			style = m.th.Text.Selection
 		}
 		rendered.WriteString(style.Render(graphemes.Str()))
 	}

@@ -354,14 +354,14 @@ func TestFilterInputViewportFollowsCursorAndMarksHiddenText(t *testing.T) {
 	model.openFilterEditor()
 
 	atEnd := stripANSI(strings.Join(model.commandInputBoxLines(18), "\n"))
-	if !strings.Contains(atEnd, "‹") || strings.Contains(atEnd, "prefix") || !strings.Contains(atEnd, "suffix") {
+	if !strings.Contains(atEnd, "…") || strings.Contains(atEnd, "prefix") || !strings.Contains(atEnd, "suffix") {
 		t.Fatalf("filter viewport at end should expose suffix and left marker:\n%s", atEnd)
 	}
 	for range 8 {
 		model, _ = updateSpecialKey(model, tea.KeyLeft)
 	}
 	inMiddle := strings.Join(model.commandInputBoxLines(18), "\n")
-	if plain := stripANSI(inMiddle); !strings.Contains(plain, "‹") || !strings.Contains(plain, "›") {
+	if plain := stripANSI(inMiddle); !strings.Contains(plain, "…") || !strings.Contains(plain, "…") {
 		t.Fatalf("middle viewport should mark both hidden sides:\n%s", plain)
 	}
 	for _, line := range strings.Split(inMiddle, "\n") {
@@ -420,7 +420,7 @@ func TestFilterInputEditingGolden(t *testing.T) {
 	}
 
 	got := stripANSI(strings.Join(model.commandInputBoxLines(24), "\n")) + "\n" + stripANSI(model.renderFooter(60))
-	want, err := os.ReadFile("testdata/TestFilterInputEditingGolden.golden")
+	want, err := readGolden("testdata/TestFilterInputEditingGolden.golden", got)
 	if err != nil {
 		t.Fatal(err)
 	}

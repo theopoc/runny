@@ -1,0 +1,40 @@
+ command: not set · targets: 0/0 selected · mode: parallel · workers: auto
+╭─ Tasks ────────────────────────────────────────╮  ╭─ Output ───────────────────────────────────────────────────────╮
+│ DIRECTORY                  STATUS         TIME │  │                                                                │
+│ No target directories found                    │  │                                                                │
+│   runny executes inside child directories of … │  │                                                                │
+│   create directories or run from a project ro… │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+│                                                │  │                                                                │
+╰────────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 0 ok · ✗ 0 failed                                                                follow:on
+ [:] Command  [space] Select  [f/r/o] Status  [O] Options  [x] Cancel  [tab] Output  [?] Help  [q] Quit

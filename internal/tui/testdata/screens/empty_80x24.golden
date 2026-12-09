@@ -1,0 +1,24 @@
+ cmd: not set · 0/0 selected · parallel/auto
+╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
+│ DIRECTORY                                                STATUS         TIME │
+│ No target directories found                                                  │
+│   runny executes inside child directories of current cwd                     │
+│   create directories or run from a project root                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 0 ok · ✗ 0 failed                        follow:on
+ [:] Cmd  [space] Sel  [f/r/o] Stat  [O] Opts  [tab] Pane  [?] Help  [q] Quit

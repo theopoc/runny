@@ -128,6 +128,7 @@ type Model struct {
 	LogFollow              bool
 	Running                bool
 	spinnerFrame           int
+	spinnerActive          bool
 	RunError               string
 	Notice                 string
 	Width                  int
@@ -379,10 +380,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if _, ok := msg.(spinnerTickMsg); ok {
-		if !m.Running {
+		if !m.spinning() {
+			m.spinnerActive = false
 			return m, nil
 		}
-		m.spinnerFrame = (m.spinnerFrame + 1) % len(spinnerFrames)
+		m.spinnerActive = true
+		m.spinnerFrame = (m.spinnerFrame + 1) % theme.SpinnerCycle
 		return m, spinnerTick()
 	}
 	if _, ok := msg.(shutdownMsg); ok {
@@ -1259,7 +1262,8 @@ func (m Model) beginRun(command string, targets []core.Target) (tea.Model, tea.C
 		delete(m.TargetEnded, target.ID)
 	}
 	m.ensureDirectoryOffset()
-	return m, tea.Batch(spinnerTick(), waitForRunEvent(m.lifecycleCtx, run))
+	spin := m.startSpinner()
+	return m, tea.Batch(spin, waitForRunEvent(m.lifecycleCtx, run))
 }
 
 func (m Model) targetsForRun(failedOnly bool) []core.Target {
@@ -1444,28 +1448,26 @@ func (m Model) View() tea.View {
 func (m Model) render() string {
 	var b strings.Builder
 	width := m.Width
-	if width > 0 && width < 60 {
+	if width > 0 && width < theme.MinWidth {
 		return m.renderTooSmall(width, m.Height)
 	}
 	if width == 0 {
 		width = 80
 	}
 	height := m.Height
-	if height > 0 && height < 20 {
+	if height > 0 && height < theme.MinHeight {
 		return m.renderTooSmall(width, height)
 	}
 	if height == 0 {
-		height = 20
+		height = theme.MinHeight
 	}
 	panelHeight, leftWidth, rightWidth := m.panelDimensions(width, height)
 
 	b.WriteString(m.renderPanelPrefix(width))
 	panels := m.renderPanelArea(width, panelHeight, leftWidth, rightWidth)
-	if m.ShowHistory && !m.ShowHelp {
-		panels = subtleStyle.Render(ansi.Strip(panels))
-	}
 	if overlay := m.renderOverlay(width, panelHeight); overlay != "" {
-		b.WriteString(placeOverlay(panels, overlay, width))
+		// A modal owns the focus: everything behind it is dimmed.
+		b.WriteString(theme.Overlay(m.th.Dim(panels), overlay, width))
 	} else {
 		b.WriteString(panels)
 	}
@@ -1535,7 +1537,7 @@ func (m Model) paneFocusAt(x int, y int) (Focus, bool) {
 	if x >= 0 && x < leftWidth {
 		return FocusTargets, true
 	}
-	rightStart := leftWidth + lipgloss.Width(panelSeparator)
+	rightStart := leftWidth + theme.Space2
 	if x >= rightStart && x < rightStart+rightWidth {
 		return FocusLogs, true
 	}
@@ -1603,17 +1605,18 @@ func (m Model) renderRunContext(width int) string {
 		workers = strconv.Itoa(m.Workers)
 	}
 
-	prefix := " command: "
-	metadata := fmt.Sprintf("targets: %d/%d selected · mode: %s · workers: %s", selected, len(m.Targets), m.mode(), workers)
-	if width < 100 {
-		prefix = " cmd: "
-		metadata = fmt.Sprintf("%d/%d selected · %s/%s", selected, len(m.Targets), m.mode(), workers)
+	sep := m.th.Sym.Sep()
+	prefix := "command: "
+	metadata := fmt.Sprintf("targets: %d/%d selected%smode: %s%sworkers: %s", selected, len(m.Targets), sep, m.mode(), sep, workers)
+	if m.compactMode(width) {
+		prefix = "cmd: "
+		metadata = fmt.Sprintf("%d/%d selected%s%s/%s", selected, len(m.Targets), sep, m.mode(), workers)
 	}
-	separator := " · "
-	commandWidth := max(1, width-lipgloss.Width(prefix)-lipgloss.Width(separator)-lipgloss.Width(metadata))
-	command = truncateVisible(command, commandWidth)
-	line := subtleStyle.Render(prefix) + commandDisplayStyle.Render(command) + subtleStyle.Render(separator+metadata)
-	return padRightVisible(line, width)
+	commandWidth := max(1, width-theme.Space1-theme.Width(prefix)-theme.Width(sep)-theme.Width(metadata))
+	line := m.th.Text.Muted.Render(prefix) +
+		m.th.Text.Title.Render(m.th.Truncate(command, commandWidth)) +
+		m.th.Text.Subtle.Render(sep) + m.th.Text.Muted.Render(metadata)
+	return m.th.Bar(line, "", width)
 }
 
 func (m Model) hasOverlay() bool {
@@ -1630,7 +1633,15 @@ func (m Model) renderPanelArea(width int, panelHeight int, leftWidth int, rightW
 	}
 	left := m.renderDirectoryPanel(leftWidth, panelHeight)
 	right := m.renderLogPanel(rightWidth, panelHeight)
-	return joinPanels(left, right)
+	return theme.Columns(left, right)
+}
+
+// panelState is the state of a main panel: focused when it owns the keyboard.
+func (m Model) panelState(focus Focus) theme.State {
+	if m.Focus == focus {
+		return theme.StateFocus
+	}
+	return theme.StateNormal
 }
 
 func (m Model) renderTooSmall(width int, height int) string {
@@ -1641,10 +1652,10 @@ func (m Model) renderTooSmall(width int, height int) string {
 		height = 10
 	}
 	rows := []string{
-		runnyBadgeStyle.Render("runny"),
+		m.th.Text.Title.Render("runny"),
 		"terminal too small",
-		fmt.Sprintf("need at least 60x20, got %dx%d", width, height),
-		"resize terminal to continue",
+		fmt.Sprintf("need at least %dx%d, got %dx%d", theme.MinWidth, theme.MinHeight, width, height),
+		m.th.Text.Muted.Render("resize terminal to continue"),
 	}
 	lines := make([]string, 0, height)
 	for i := 0; i < height; i++ {
@@ -1652,7 +1663,7 @@ func (m Model) renderTooSmall(width int, height int) string {
 		if i < len(rows) {
 			row = rows[i]
 		}
-		lines = append(lines, padRightVisible(truncateVisible(" "+row, width), width))
+		lines = append(lines, m.th.Fit(theme.Gap(theme.Space1)+row, width))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -1669,97 +1680,121 @@ func (m Model) renderOverlay(width int, height int) string {
 		rows = m.helpRows(width)
 	case m.ShowPalette:
 		title = "Command palette"
-		rows = m.paletteRows()
+		rows = m.paletteRows(theme.ModalWidth(width) - theme.PanelChromeWidth)
 	case m.ShowOptions:
 		return m.renderOptionsOverlay(width, height)
 	case m.ConfirmRun:
-		title = "Rerun failed"
-		rows = []string{
+		return m.renderConfirm(width, "Rerun failed", false,
 			fmt.Sprintf("%d failed target(s) will run again.", m.confirmedRunTargetCount()),
-			"command: " + truncateVisible(m.confirmedRunCommand(), 64),
-			"targets: " + m.confirmedRunTargetSummary(64),
-			"y/enter confirm   n/esc cancel",
-		}
+			m.confirmField("command", m.th.Truncate(m.confirmedRunCommand(), confirmSummaryWidth)),
+			m.confirmField("targets", m.confirmedRunTargetSummary(confirmSummaryWidth)),
+		)
 	case m.ConfirmCancelSelected:
-		title = "Cancel selected"
-		rows = []string{
+		return m.renderConfirm(width, "Cancel selected", true,
 			fmt.Sprintf("%d selected active target(s) will be cancelled.", m.selectedActiveCount()),
-			"scope: selected running and queued targets only",
-			"targets: " + m.selectedActiveTargetSummary(64),
-			"y/enter confirm   n/esc cancel",
-		}
+			m.confirmField("scope", "selected running and queued targets only"),
+			m.confirmField("targets", m.selectedActiveTargetSummary(confirmSummaryWidth)),
+		)
 	case m.ConfirmCancelAll:
-		title = "Cancel all"
-		rows = []string{
+		return m.renderConfirm(width, "Cancel all", true,
 			fmt.Sprintf("%d active target(s) will be cancelled.", m.activeCount()),
-			fmt.Sprintf("breakdown: %d running, %d queued", m.statusCount(core.StatusRunning), m.statusCount(core.StatusQueued)),
-			"scope: running and queued targets only",
-			"targets: " + m.activeTargetSummary(64),
-			"y/enter confirm   n/esc cancel",
-		}
+			m.confirmField("breakdown", fmt.Sprintf("%d running, %d queued", m.statusCount(core.StatusRunning), m.statusCount(core.StatusQueued))),
+			m.confirmField("scope", "running and queued targets only"),
+			m.confirmField("targets", m.activeTargetSummary(confirmSummaryWidth)),
+		)
 	case m.ConfirmQuit:
-		rows = []string{
-			centerANSI(dangerTitleStyle.Render("Quit runny?"), ansi.StringWidth(m.renderQuitChoices())),
-			m.renderQuitChoices(),
-		}
-		return renderDangerFittedFloatingBox(width, "", rows)
+		choices := m.renderQuitChoices()
+		return strings.Join(m.th.Modal(theme.Modal{Width: width, Fit: true, Danger: true, Rows: []string{
+			theme.Center(m.th.Tone(theme.ToneError, true).Render("Quit runny?"), theme.Width(choices)),
+			choices,
+		}}), "\n")
 	case m.ShowCommand:
 		return m.renderCommandOverlay(width, height)
 	default:
 		return ""
 	}
 	maxBoxHeight := height
-	if len(rows)+2 <= height-4 {
-		maxBoxHeight = height - 4
+	if len(rows)+theme.PanelChromeHeight <= height-theme.Space4 {
+		maxBoxHeight = height - theme.Space4
 	}
-	boxHeight := max(3, min(maxBoxHeight, len(rows)+2))
-	return renderFloatingBox(width, title, clipOverlayRows(rows, boxHeight))
+	boxHeight := max(theme.PanelChromeHeight+1, min(maxBoxHeight, len(rows)+theme.PanelChromeHeight))
+	return strings.Join(m.th.Modal(theme.Modal{
+		Title:  title,
+		Rows:   m.th.ClipRows(rows, boxHeight-theme.PanelChromeHeight),
+		Width:  width,
+		Height: boxHeight,
+	}), "\n")
+}
+
+// confirmSummaryWidth bounds the command and target summaries of a
+// confirmation so they fit the narrowest modal.
+const confirmSummaryWidth = 64
+
+// confirmFieldWidth aligns the labels of confirmation details.
+const confirmFieldWidth = 9
+
+func (m Model) confirmField(label, value string) string {
+	return m.th.Field(label, value, confirmFieldWidth)
+}
+
+// renderConfirm renders a yes/no confirmation. Enter confirms, so the confirm
+// action is the focused button; destructive confirmations use the danger style.
+func (m Model) renderConfirm(width int, title string, danger bool, body ...string) string {
+	rows := append(body, "", theme.Buttons(
+		m.th.Button("y Confirm", theme.StateFocus, danger),
+		m.th.Button("n Cancel", theme.StateNormal, danger),
+	))
+	return strings.Join(m.th.Modal(theme.Modal{Title: title, Rows: rows, Width: width, Danger: danger}), "\n")
 }
 
 func (m Model) renderQuitChoices() string {
-	yes := " Yes "
-	no := " No "
+	yes, no := theme.StateNormal, theme.StateFocus
 	if m.ConfirmQuitYes {
-		yes = dangerChoiceStyle.Render(yes)
-		no = helpDescStyle.Render(no)
-	} else {
-		yes = helpDescStyle.Render(yes)
-		no = dangerChoiceStyle.Render(no)
+		yes, no = theme.StateFocus, theme.StateNormal
 	}
-	return "[" + yes + "]  [" + no + "]"
+	return theme.Buttons(m.th.Button("Yes", yes, true), m.th.Button("No", no, true))
 }
 
+// Bounds of the command editor modal.
+const (
+	commandModalMaxWidth  = 120
+	commandModalMinHeight = 8
+	commandModalMaxHeight = 14
+)
+
 func (m Model) renderCommandOverlay(width int, height int) string {
-	boxWidth := width * 90 / 100
-	boxWidth = min(boxWidth, 120)
-	if boxWidth < 52 {
+	boxWidth := min(width*90/100, commandModalMaxWidth)
+	if boxWidth < theme.ModalMinWidth {
 		boxWidth = width
 	}
-	boxWidth = max(4, min(width, boxWidth))
+	boxWidth = max(theme.PanelChromeWidth, min(width, boxWidth))
 
-	boxHeight := max(8, height*55/100)
-	boxHeight = min(height, min(14, boxHeight))
-	boxHeight = max(3, boxHeight)
-	contentWidth := max(1, boxWidth-4)
-	contentHeight := max(1, boxHeight-2)
+	boxHeight := max(commandModalMinHeight, height*55/100)
+	boxHeight = min(height, min(commandModalMaxHeight, boxHeight))
+	boxHeight = max(theme.PanelChromeHeight+1, boxHeight)
+	contentWidth := max(1, boxWidth-theme.PanelChromeWidth)
+	contentHeight := max(1, boxHeight-theme.PanelChromeHeight)
 	actionRow := max(0, contentHeight-1)
 	inputRows := max(1, actionRow-1)
 	rows, hiddenAbove, hiddenBelow := m.renderWrappedCommandInput(contentWidth, inputRows)
 	title := "Run command"
-	switch {
-	case hiddenAbove && hiddenBelow:
-		title += " ↕"
-	case hiddenAbove:
-		title += " ↑"
-	case hiddenBelow:
-		title += " ↓"
+	if hiddenAbove || hiddenBelow {
+		marker := m.th.Sym.Scroll(hiddenAbove, hiddenBelow)
+		if hiddenAbove && hiddenBelow {
+			marker = m.th.Sym.UpDown
+		}
+		title += " " + marker
 	}
 	rows = rows[:min(len(rows), actionRow)]
 	for len(rows) < actionRow {
 		rows = append(rows, "")
 	}
-	rows = append(rows, subtleStyle.Render("enter run · esc cancel · ↑/↓ history"))
-	return strings.Join(boxLines(boxWidth, boxHeight, title, rows, false), "\n")
+	rows = append(rows, m.th.Join(
+		m.th.KeyHint("enter", "run"),
+		m.th.KeyHint("esc", "cancel"),
+		m.th.KeyHint(m.th.Sym.Up+"/"+m.th.Sym.Down, "history"),
+	))
+	return strings.Join(m.th.Panel(theme.Panel{Title: title, Rows: rows, Width: boxWidth, Height: boxHeight, State: theme.StateFocus}), "\n")
 }
 
 func (m Model) renderDashboard(width int) string {
@@ -1771,42 +1806,32 @@ func (m Model) renderDashboard(width int) string {
 			duration = ""
 		}
 	}
-	segments := []string{}
-	if width < 100 && (m.RunError != "" || duration != "") {
-		segments = []string{
-			metricRunningStyle.Render(fmt.Sprintf("●%d", stats[core.StatusRunning])),
-			metricQueuedStyle.Render(fmt.Sprintf("◌%d", stats[core.StatusQueued])),
-			metricSuccessStyle.Render(fmt.Sprintf("✓%d", stats[core.StatusSucceeded])),
-			metricFailedStyle.Render(fmt.Sprintf("×%d", stats[core.StatusFailed])),
-		}
-	} else {
-		segments = []string{
-			metricRunningStyle.Render(fmt.Sprintf("● %d running", stats[core.StatusRunning])),
-			metricQueuedStyle.Render(fmt.Sprintf("◌ %d queued", stats[core.StatusQueued])),
-			metricSuccessStyle.Render(fmt.Sprintf("✓ %d ok", stats[core.StatusSucceeded])),
-			metricFailedStyle.Render(fmt.Sprintf("× %d failed", stats[core.StatusFailed])),
-		}
-	}
-	left := " " + strings.Join(segments, subtleStyle.Render(" · "))
 	if duration != "" {
-		left += subtleStyle.Render(" · ") + noticeStyle.Render(duration)
+		duration = m.th.Text.Muted.Render(duration)
 	}
-
 	message := ""
-	if m.RunError != "" {
-		message = errorBarStyle.Render("ERROR " + m.RunError)
+	switch {
+	case m.RunError != "":
+		message = m.th.ErrorMessage(m.RunError)
+	case m.Notice != "":
+		message = m.th.Message(theme.ToneInfo, m.Notice)
 	}
-	if message != "" {
-		left += subtleStyle.Render(" · ") + message
+	// Counters drop their labels when the bar also has to carry a message.
+	compact := m.compactMode(width) && (message != "" || duration != "")
+	left := m.th.Join(
+		m.statusMetric(core.StatusRunning, stats[core.StatusRunning], compact),
+		m.statusMetric(core.StatusQueued, stats[core.StatusQueued], compact),
+		m.statusMetric(core.StatusSucceeded, stats[core.StatusSucceeded], compact),
+		m.statusMetric(core.StatusFailed, stats[core.StatusFailed], compact),
+		duration,
+		message,
+	)
+	right := m.th.Text.Muted.Render("follow:" + ternary(m.LogFollow, "on", "off"))
+	if theme.Space1+theme.Width(left)+theme.Space2+theme.Width(right) > width && message != "" {
+		// The message matters more than the follow indicator.
+		return m.th.Bar(left, "", width)
 	}
-
-	right := subtleStyle.Render("follow:" + ternary(m.LogFollow, "on", "off"))
-	rightWidth := lipgloss.Width(right)
-	if lipgloss.Width(left)+rightWidth+2 > width && message != "" {
-		return padRightVisible(truncateVisible(left, width), width)
-	}
-	leftWidth := max(1, width-rightWidth-2)
-	return padRightVisible(truncateVisible(left, leftWidth), leftWidth) + "  " + right
+	return m.th.Bar(left, right, width)
 }
 
 func (m Model) renderSubHeader(width int) string {
@@ -1817,21 +1842,12 @@ func (m Model) renderSubHeader(width int) string {
 }
 
 func (m Model) commandInputBoxLines(width int) []string {
-	titleText := "Filter"
-	title := " " + commandInputTitleStyle.Render(titleText) + " "
-	width = max(width, lipgloss.Width(title)+2)
-	contentWidth := max(0, width-4)
-	topFill := max(0, width-lipgloss.Width(title)-2)
-	values := []string{m.renderFilterInputValue(contentWidth)}
-	lines := []string{
-		commandInputBorderStyle.Render("┌") + title + commandInputBorderStyle.Render(strings.Repeat("─", topFill)+"┐"),
+	width = max(width, theme.PanelChromeWidth+theme.Width("Filter")+2)
+	state := theme.StateFocus
+	if parseTargetFilter(m.Filter).err != nil {
+		state = theme.StateError
 	}
-	for _, value := range values {
-		value = padRightVisible(truncateVisible(value, contentWidth), contentWidth)
-		lines = append(lines, commandInputBorderStyle.Render("│")+" "+value+" "+commandInputBorderStyle.Render("│"))
-	}
-	lines = append(lines, commandInputBorderStyle.Render("└"+strings.Repeat("─", max(0, width-2))+"┘"))
-	return lines
+	return m.th.Input("Filter", m.renderFilterInputValue(width-theme.PanelChromeWidth), width, state)
 }
 
 func (m Model) commandInputValue() string {
@@ -1844,17 +1860,6 @@ func (m Model) commandInputValue() string {
 	return strings.TrimSpace(m.Command)
 }
 
-func (m Model) focusedPathLabel() string {
-	if m.Cursor < 0 || m.Cursor >= len(m.Targets) {
-		return ""
-	}
-	path := strings.TrimSpace(m.Targets[m.Cursor].RelPath)
-	if path == "" {
-		return ""
-	}
-	return "path " + strings.ReplaceAll(path, "/", " › ")
-}
-
 func (m Model) mode() core.ExecutionMode {
 	if m.Mode == "" {
 		return core.ModeParallel
@@ -1863,10 +1868,11 @@ func (m Model) mode() core.ExecutionMode {
 }
 
 func (m Model) renderDirectoryPanel(width int, height int) []string {
-	rows := []string{panelTitleStyle.Render(m.taskHeader(width - 4))}
+	contentWidth := width - theme.PanelChromeWidth
+	rows := []string{m.taskHeader(contentWidth)}
 	visibleIndexes, offset, limit := m.visibleDirectoryRange(height)
 	if len(visibleIndexes) > 0 {
-		rows = append(rows, subtleStyle.Render(m.directoryScrollLabel(offset, limit, len(visibleIndexes))))
+		rows = append(rows, m.th.Text.Subtle.Render(m.directoryScrollLabel(offset, limit, len(visibleIndexes))))
 	}
 	count := 0
 	for _, targetIndex := range visibleIndexes[offset:] {
@@ -1874,34 +1880,38 @@ func (m Model) renderDirectoryPanel(width int, height int) []string {
 			break
 		}
 		target := m.Targets[targetIndex]
-		rows = append(rows, strings.Split(m.renderTargetRow(targetIndex, target, width-4), "\n")...)
+		rows = append(rows, strings.Split(m.renderTargetRow(targetIndex, target, contentWidth), "\n")...)
 		count++
 	}
 	if count == 0 {
-		filter := parseTargetFilter(m.Filter)
-		if !filter.active() && filter.err == nil && m.statusFilter == "" {
-			rows = append(rows, sectionStyle.Render("No target directories found"))
-			rows = append(rows, "  runny executes inside child directories of current cwd")
-			rows = append(rows, "  create directories or run from a project root")
-		} else if filter.err != nil {
-			rows = append(rows, sectionStyle.Render("Invalid regex for /"+m.Filter))
-			rows = append(rows, "  "+targetFilterErrorText(filter.err))
-			rows = append(rows, "  edit query, ctrl+u clears filter, esc returns to tasks")
-		} else if m.statusFilter != "" && !filter.active() {
-			label := statusFilterLabel(m.statusFilter)
-			rows = append(rows, sectionStyle.Render("No "+label+" targets"))
-			rows = append(rows, "  press "+statusFilterKey(m.statusFilter)+" again or esc to clear the status filter")
-		} else if m.statusFilter != "" {
-			label := statusFilterLabel(m.statusFilter)
-			rows = append(rows, sectionStyle.Render("No "+label+" targets matching /"+m.Filter))
-			rows = append(rows, "  edit the path query or press esc to clear all filters")
-		} else {
-			rows = append(rows, sectionStyle.Render("No matches for /"+m.Filter))
-			rows = append(rows, "  "+m.filterModeLabel()+" filter has no visible target")
-			rows = append(rows, "  edit query, ctrl+u clears filter, esc returns to tasks")
-		}
+		rows = append(rows, m.directoryEmptyState()...)
 	}
-	return boxLines(width, height, "Tasks", rows, m.Focus == FocusTargets)
+	return m.th.Panel(theme.Panel{Title: "Tasks", Rows: rows, Width: width, Height: height, State: m.panelState(FocusTargets)})
+}
+
+// directoryEmptyState explains why the task list shows no target.
+func (m Model) directoryEmptyState() []string {
+	filter := parseTargetFilter(m.Filter)
+	switch {
+	case !filter.active() && filter.err == nil && m.statusFilter == "":
+		return m.th.EmptyState("No target directories found",
+			"runny executes inside child directories of current cwd",
+			"create directories or run from a project root")
+	case filter.err != nil:
+		return m.th.EmptyState("Invalid regex for /"+m.Filter,
+			targetFilterErrorText(filter.err),
+			"edit query, ctrl+u clears filter, esc returns to tasks")
+	case m.statusFilter != "" && !filter.active():
+		return m.th.EmptyState("No "+statusFilterLabel(m.statusFilter)+" targets",
+			"press "+statusFilterKey(m.statusFilter)+" again or esc to clear the status filter")
+	case m.statusFilter != "":
+		return m.th.EmptyState("No "+statusFilterLabel(m.statusFilter)+" targets matching /"+m.Filter,
+			"edit the path query or press esc to clear all filters")
+	default:
+		return m.th.EmptyState("No matches for /"+m.Filter,
+			m.filterModeLabel()+" filter has no visible target",
+			"edit query, ctrl+u clears filter, esc returns to tasks")
+	}
 }
 
 func (m Model) visibleDirectoryRange(height int) ([]int, int, int) {
@@ -1927,32 +1937,22 @@ func (m Model) filterModeLabel() string {
 
 func (m Model) taskHeader(width int) string {
 	if m.hasChanges() {
-		return m.changeTaskHeader(width)
+		return m.th.Text.TitleRest.Render(m.changeTaskHeader(width))
 	}
-	left := "DIRECTORY"
-	status := statusHeaderStyle.Render(padRightVisible("STATUS", targetStatusWidth))
-	duration := statusHeaderStyle.Render(padLeftVisible("TIME", targetTimeWidth))
-	return fixedTargetColumns(left, status, duration, width)
+	status := theme.PadRight("STATUS", targetStatusWidth)
+	duration := theme.PadLeft("TIME", targetTimeWidth)
+	return m.th.Text.TitleRest.Render(m.targetColumns("DIRECTORY", status, duration, width))
 }
 
 func (m Model) directoryScrollLabel(offset int, limit int, total int) string {
 	end := min(total, offset+limit)
-	markers := ""
-	if offset > 0 {
-		markers += "↑"
-	}
-	if end < total {
-		markers += "↓"
-	}
-	if markers == "" {
-		markers = "•"
-	}
-	label := fmt.Sprintf("showing %d-%d of %d %s", offset+1, end, total, markers)
+	sep := m.th.Sym.Sep()
+	label := fmt.Sprintf("showing %d-%d of %d %s", offset+1, end, total, m.th.Sym.Scroll(offset > 0, end < total))
 	if m.hasChanges() {
-		label += " · P plan / A apply"
+		label += sep + "P plan / A apply"
 	}
 	if m.statusFilter != "" {
-		label += " · filter: " + statusFilterLabel(m.statusFilter)
+		label += sep + "filter: " + statusFilterLabel(m.statusFilter)
 	}
 	return label
 }
@@ -1961,112 +1961,94 @@ func (m Model) renderTargetRow(index int, target core.Target, width int) string 
 	active := index == m.Cursor
 	status := m.Status[target.ID]
 	partial := !target.Selected && m.targetHasSelectedDescendant(target)
-	cursor := " "
-	if active {
-		cursor = "›"
+	checkbox := m.th.Sym.Checkbox(target.Selected, partial)
+	fold := m.foldSymbol(target)
+	name := m.renderTargetNamePlain(target)
+	switch {
+	case m.Focus == FocusFilter:
+		// While filtering, every row shows where the query matched.
+		name = m.renderTargetName(target)
+		fold = m.th.Text.Muted.Render(fold)
+	case partial && !active:
+		checkbox = m.th.Text.Accent.Render(checkbox)
+	case !target.Selected && !partial && !active:
+		// Targets that will not run recede.
+		checkbox = m.th.Text.Muted.Render(checkbox)
+		fold = m.th.Text.Muted.Render(fold)
+		name = m.th.Text.Muted.Render(name)
 	}
-	selection := unselectedStyle.Render("[ ]")
-	if target.Selected {
-		selection = selectedStyle.Render("[●]")
-	} else if partial {
-		selection = sectionStyle.Render("[-]")
-	}
-	fold := treeDisclosureStyle.Render(m.foldSymbol(target))
-	name := m.renderTargetName(target)
-	statusText := m.renderRowStatus(status)
-	timeText := m.renderRowTime(target.ID, status)
-	if (active || target.Selected || partial) && m.Focus != FocusFilter {
-		fold = m.foldSymbol(target)
-		name = m.renderTargetNamePlain(target)
-	}
-	left := cursor + " " + selection + " " + fold + " " + name
+	left := m.th.CursorPrefix(active) + checkbox + theme.Gap(theme.Space1) + fold + theme.Gap(theme.Space1) + name
 	if m.hasChanges() {
-		return m.renderChangeTargetRow(left, target, status, active, partial, width)
+		return m.renderChangeTargetRow(left, target, status, active, width)
 	}
 	if active {
 		return m.renderActiveTargetRow(left, target.ID, status, width)
 	}
-	row := fixedTargetColumns(left, statusText, timeText, width)
-	if target.Selected {
-		return rowSelectedStyle.Render(padRightVisible(row, width))
-	}
-	if partial {
-		return rowPartialStyle.Render(padRightVisible(row, width))
-	}
-	if status == core.StatusRunning {
-		return rowRunningStyle.Render(padRightVisible(row, width))
-	}
-	return row
+	return m.targetColumns(left, m.renderRowStatus(status), m.renderRowTime(target.ID, status), width)
 }
 
 const (
-	targetStatusWidth  = 11
-	targetTimeWidth    = 7
-	targetDirectoryGap = 2
-	targetTimeGap      = 1
+	targetStatusWidth       = 11
+	targetTimeWidth         = 7
+	targetDirectoryGap      = theme.Space2
+	targetTimeGap           = theme.Space1
+	targetMinDirectoryWidth = 8
 )
 
-func fixedTargetColumns(left string, status string, duration string, width int) string {
-	if width < targetStatusWidth+targetTimeWidth+targetDirectoryGap+targetTimeGap+8 {
-		return truncateVisible(left, width)
-	}
-	leftWidth := width - targetStatusWidth - targetTimeWidth - targetDirectoryGap - targetTimeGap
-	left = padRightVisible(truncateVisible(left, leftWidth), leftWidth)
-	return left + strings.Repeat(" ", targetDirectoryGap) + status + strings.Repeat(" ", targetTimeGap) + duration
+// targetColumnsFit reports whether the status and time columns fit beside a
+// usable directory column.
+func targetColumnsFit(width int) bool {
+	return width >= targetStatusWidth+targetTimeWidth+targetDirectoryGap+targetTimeGap+targetMinDirectoryWidth
 }
 
+func targetDirectoryWidth(width int) int {
+	return width - targetStatusWidth - targetTimeWidth - targetDirectoryGap - targetTimeGap
+}
+
+func (m Model) targetColumns(left string, status string, duration string, width int) string {
+	if !targetColumnsFit(width) {
+		return m.th.Truncate(left, width)
+	}
+	return m.th.Fit(left, targetDirectoryWidth(width)) + theme.Gap(targetDirectoryGap) + status + theme.Gap(targetTimeGap) + duration
+}
+
+// renderActiveTargetRow fills the directory column of the cursor row with the
+// selection style and keeps the status and time columns in their own tone.
 func (m Model) renderActiveTargetRow(left string, targetID string, status core.Status, width int) string {
-	if width < targetStatusWidth+targetTimeWidth+targetDirectoryGap+targetTimeGap+8 {
-		return rowActiveStyle.Render(padRightVisible(truncateVisible(left, width), width))
+	if !targetColumnsFit(width) {
+		return m.th.ListRow(left, width, theme.StateSelected)
 	}
-	leftWidth := width - targetStatusWidth - targetTimeWidth - targetDirectoryGap - targetTimeGap
-	leftSegment := padRightVisible(truncateVisible(left, leftWidth), leftWidth) + strings.Repeat(" ", targetDirectoryGap)
-	return rowActiveStyle.Render(leftSegment) + m.renderRowStatus(status) + strings.Repeat(" ", targetTimeGap) + m.renderRowTime(targetID, status)
-}
-
-func targetRowInlineStyle(style lipgloss.Style, status core.Status) lipgloss.Style {
-	return style
+	return m.th.ListRow(left, targetDirectoryWidth(width)+targetDirectoryGap, theme.StateSelected) +
+		m.renderRowStatus(status) + theme.Gap(targetTimeGap) + m.renderRowTime(targetID, status)
 }
 
 func (m Model) foldSymbol(target core.Target) string {
 	if len(target.Children) > 0 && target.Folded && !m.hasActiveTargetFilter() {
-		return "▸"
+		return m.th.Sym.Collapsed
 	}
 	if len(target.Children) > 0 {
-		return "▾"
+		return m.th.Sym.Expanded
 	}
-	return " "
+	return theme.Gap(theme.Width(m.th.Sym.Expanded))
 }
 
 func (m Model) renderRowStatus(status core.Status) string {
-	label := truncateVisible(m.statusLabel(status), targetStatusWidth)
-	label = padRightVisible(label, targetStatusWidth)
-	if style, ok := statusStyles[status]; ok {
-		style = targetRowInlineStyle(style, status)
-		return style.Render(label)
-	}
-	return label
+	return m.renderStatus(status, m.th.Fit(m.statusLabel(status), targetStatusWidth))
 }
 
 func (m Model) renderRowTime(targetID string, status core.Status) string {
-	label := truncateVisible(m.targetDuration(targetID, status), targetTimeWidth)
-	label = padLeftVisible(label, targetTimeWidth)
-	if style, ok := statusStyles[status]; ok {
-		style = targetRowInlineStyle(style, status)
-		return style.Render(label)
-	}
-	return label
+	return m.renderStatus(status, m.th.FitLeft(m.targetDuration(targetID, status), targetTimeWidth))
 }
 
 func (m Model) targetDuration(targetID string, status core.Status) string {
 	started := m.TargetStarted[targetID]
 	if started.IsZero() {
-		return "—"
+		return m.th.Sym.Dash
 	}
 	ended := m.TargetEnded[targetID]
 	if ended.IsZero() {
 		if status != core.StatusRunning {
-			return "—"
+			return m.th.Sym.Dash
 		}
 		if m.now == nil {
 			ended = time.Now()
@@ -2076,18 +2058,17 @@ func (m Model) targetDuration(targetID string, status core.Status) string {
 	}
 	duration := formatExecutionDuration(started, ended)
 	if duration == "-" {
-		return "—"
+		return m.th.Sym.Dash
 	}
 	return duration
 }
 
 func (m Model) renderTargetName(target core.Target) string {
-	guide := m.treeGuide(target)
 	name := targetName(target)
 	if target.Name != "" {
 		name = target.Name
 	}
-	return guide + m.renderTargetDisplayNameForPath(name, strings.Trim(target.RelPath, "/"))
+	return m.treeGuidePlain(target) + m.renderTargetDisplayNameForPath(name, strings.Trim(target.RelPath, "/"))
 }
 
 func (m Model) renderTargetNamePlain(target core.Target) string {
@@ -2098,15 +2079,12 @@ func (m Model) renderTargetNamePlain(target core.Target) string {
 	return m.treeGuidePlain(target) + name
 }
 
-func (m Model) treeGuide(target core.Target) string {
-	return m.treeGuidePlain(target)
-}
-
+// treeGuidePlain indents a nested target by one Space2 step per level.
 func (m Model) treeGuidePlain(target core.Target) string {
 	if target.Depth <= 1 || target.ParentID == "" {
 		return ""
 	}
-	return strings.Repeat("  ", target.Depth-1)
+	return theme.Gap(theme.Space2 * (target.Depth - 1))
 }
 
 func (m Model) targetByID(id string) (core.Target, bool) {
@@ -2174,16 +2152,15 @@ func (m Model) renderTargetDisplayNameForPath(name string, path string) string {
 	if m.Focus == FocusFilter && m.hasActiveTargetFilter() {
 		filter := parseTargetFilter(m.Filter)
 		if filter.mode == targetFilterModeRegex && filter.err == nil {
-			ranges := visibleMatchRanges(name, path, filter.matchRanges(path))
-			return folderNameStyle.Render(highlightMatchRanges(name, ranges))
+			return m.highlightMatchRanges(name, visibleMatchRanges(name, path, filter.matchRanges(path)))
 		}
-		return folderNameStyle.Render(m.highlightMatch(name))
+		return m.highlightMatch(name)
 	}
 	parent, base := splitTargetPath(name)
 	if parent == "" {
-		return folderNameStyle.Render(base)
+		return base
 	}
-	return folderPathStyle.Render(parent+"/") + folderNameStyle.Render(base)
+	return m.th.Text.Muted.Render(parent+"/") + base
 }
 
 func visibleMatchRanges(value string, source string, ranges []filterMatchRange) []filterMatchRange {
@@ -2222,29 +2199,27 @@ func splitTargetPath(value string) (string, string) {
 func (m Model) renderLogPanel(width int, height int) []string {
 	lines := []string{}
 	title := "Output"
+	sym := m.th.Sym
+	contentWidth := max(1, width-theme.PanelChromeWidth)
+	contentHeight := max(1, height-theme.PanelChromeHeight)
 	if len(m.Targets) > 0 && m.Cursor >= 0 && m.Cursor < len(m.Targets) {
 		target := m.Targets[m.Cursor]
+		heading := fmt.Sprintf("Output %s %s [%s]", sym.Dash, target.RelPath, outputStatusLabel(m.Status[target.ID]))
 		if m.outputSelection.active() && m.outputSelection.targetID == target.ID {
-			lines = append(lines, m.renderSelectedOutputRows(max(1, width-4), max(1, height-2))...)
+			lines = append(lines, m.renderSelectedOutputRows(contentWidth, contentHeight)...)
 			selectionStatus := "SELECT"
 			if m.outputSelection.pendingLive > 0 {
-				selectionStatus += fmt.Sprintf(" · +%d live", m.outputSelection.pendingLive)
+				selectionStatus += fmt.Sprintf("%s+%d live", sym.Sep(), m.outputSelection.pendingLive)
 			}
-			title = fmt.Sprintf("Output — %s [%s] · %s · %d lines", target.RelPath, outputStatusLabel(m.Status[target.ID]), selectionStatus, outputLineCount(m.outputSelection.snapshot))
+			title = fmt.Sprintf("%s%s%s%s%d lines", heading, sym.Sep(), selectionStatus, sym.Sep(), outputLineCount(m.outputSelection.snapshot))
 		} else {
-			lines = append(lines, m.renderOutputLines(target.ID, max(1, width-4), max(1, height-2))...)
-			title = fmt.Sprintf(
-				"Output — %s [%s] · follow:%s · %d lines",
-				target.RelPath,
-				outputStatusLabel(m.Status[target.ID]),
-				ternary(m.LogFollow, "on", "off"),
-				m.cachedOutputLineCount(target.ID),
-			)
+			lines = append(lines, m.renderOutputLines(target.ID, contentWidth, contentHeight)...)
+			title = fmt.Sprintf("%s%sfollow:%s%s%d lines", heading, sym.Sep(), ternary(m.LogFollow, "on", "off"), sym.Sep(), m.cachedOutputLineCount(target.ID))
 		}
 	}
-	panel := boxLines(width, height, title, lines, m.Focus == FocusLogs)
+	panel := m.th.Panel(theme.Panel{Title: title, Rows: lines, Width: width, Height: height, State: m.panelState(FocusLogs)})
 	if toast := m.renderCopyToast(width); len(toast) > 0 {
-		panel = placeBottomRightRows(panel, toast, 2, 1)
+		panel = theme.OverlayCorner(panel, toast, theme.Space2, theme.Space1)
 	}
 	return panel
 }
@@ -2268,70 +2243,6 @@ func outputStatusLabel(status core.Status) string {
 	}
 }
 
-func (m Model) previewCommandText() string {
-	command := strings.TrimSpace(m.Command)
-	if command == "" {
-		return subtleStyle.Render("(not set)")
-	}
-	return command
-}
-
-func (m Model) previewCommandLine(target core.Target) string {
-	command := strings.TrimSpace(m.Command)
-	if command == "" {
-		return subtleStyle.Render("--:--:--  (not set)")
-	}
-	started := m.TargetStarted[target.ID]
-	if started.IsZero() {
-		return commandDisplayStyle.Render(" --:--:--  " + command + " ")
-	}
-	return commandDisplayStyle.Render(" " + started.Format("15:04:05") + "  " + command + " ")
-}
-
-func (m Model) previewNextAction(target core.Target, status core.Status, width int) string {
-	if strings.TrimSpace(m.Command) == "" {
-		return ": run command   ? keymap"
-	}
-	switch status {
-	case core.StatusQueued, core.StatusRunning:
-		if width < 30 {
-			return "del/x target  ctrl+c quit"
-		}
-		return "del/x target   ctrl+c confirm quit"
-	case core.StatusFailed:
-		return "R rerun failed   enter run selected"
-	}
-	if target.Selected {
-		return "enter run selected   space deselect"
-	}
-	return "space select   a " + m.bulkSelectionLabel()
-}
-
-func (m Model) outputRangeLabel(targetID string, height int) string {
-	output := strings.Split(strings.TrimRight(m.Logs[targetID], "\n"), "\n")
-	if len(output) == 1 && output[0] == "" {
-		return "(empty)"
-	}
-	visible := max(1, height-14)
-	offset := m.previewOutputOffset(len(output), visible)
-	end := min(len(output), offset+visible)
-	markers := ""
-	if offset > 0 {
-		markers += "↑"
-	}
-	if end < len(output) {
-		markers += "↓"
-	}
-	if markers == "" {
-		markers = "•"
-	}
-	mode := "manual"
-	if m.LogFollow {
-		mode = "tail"
-	}
-	return fmt.Sprintf("(%d-%d/%d %s %s)", offset+1, end, len(output), mode, markers)
-}
-
 func (m Model) renderOutputLines(targetID string, width, height int) []string {
 	if m.Logs[targetID] == "" {
 		return nil
@@ -2346,42 +2257,17 @@ func (m Model) cachedOutputLineCount(targetID string) int {
 	return outputLineCount(m.Logs[targetID])
 }
 
-func (m Model) previewOutputOffset(total int, visible int) int {
-	model := m.outputViewport
-	model.SetHeight(max(1, visible))
-	model.SetContentLines(make([]string, max(0, total)))
-	if m.LogFollow {
-		model.GotoBottom()
-	}
-	return model.YOffset()
-}
-
-func (m Model) previewScrollLabel(targetID string, height int) string {
-	output := strings.Split(strings.TrimRight(m.Logs[targetID], "\n"), "\n")
-	if len(output) == 1 && output[0] == "" {
-		output = nil
-	}
-	if len(output) == 0 {
-		if m.LogFollow {
-			return "tail"
-		}
-		return "manual"
-	}
-	visible := max(1, height-14)
-	offset := m.previewOutputOffset(len(output), visible)
-	maxOffset := max(0, len(output)-visible)
-	return fmt.Sprintf("%d/%d %s", offset+1, maxOffset+1, ternary(m.LogFollow, "tail", "manual"))
-}
-
-func (m Model) styleLogLine(line string) string {
-	return m.logStyle(line).Render(line)
-}
-
+// logStyle is the style of one output line: error lines stand out.
+// logStyle is the style of one output line: error lines stand out.
 func (m Model) logStyle(line string) lipgloss.Style {
-	if logLineIsError(line) {
-		return logErrorStyle
+	return m.logLineStyle(logLineIsError(line))
+}
+
+func (m Model) logLineStyle(isError bool) lipgloss.Style {
+	if isError {
+		return m.th.Text.Error
 	}
-	return logInfoStyle
+	return m.th.Text.Body
 }
 
 func (m Model) hiddenByFold(target core.Target) bool {
@@ -2415,15 +2301,13 @@ func (m Model) renderFooter(width int) string {
 		hints = []string{"enter choose", "up/down choose", "ctrl+u clear", "esc close", "? help"}
 	} else if m.ShowOptions {
 		if m.selectedSessionOption() == optionWorkers {
-			hints = []string{"+/- adjust", "a auto", "up/down choose", "left/right category", "esc/O close"}
-			if width < 70 {
-				hints = []string{"+/- adjust", "a auto", "up/down choose", "esc close"}
-			}
+			hints = fittingHints(width,
+				[]string{"+/- adjust", "a auto", "up/down choose", "left/right category", "esc/O close"},
+				[]string{"+/- adjust", "a auto", "up/down choose", "esc close"})
 		} else {
-			hints = []string{"space/enter toggle", "left/right category", "up/down choose", "esc/O close", "? help"}
-			if width < 70 {
-				hints = []string{"space toggle", "right next", "esc close", "? help"}
-			}
+			hints = fittingHints(width,
+				[]string{"space/enter toggle", "left/right category", "up/down choose", "esc/O close", "? help"},
+				[]string{"space toggle", "right next", "esc close", "? help"})
 		}
 	} else if m.ConfirmRun {
 		hints = []string{"y confirm", "enter confirm", "n cancel", "esc cancel"}
@@ -2436,21 +2320,16 @@ func (m Model) renderFooter(width int) string {
 	} else {
 		switch m.Focus {
 		case FocusCommand:
-			hints = []string{"enter run", "esc cancel", "up/down history", "ctrl+u clear", "? help", "ctrl+c quit"}
-			if width < 100 {
-				hints = []string{"enter run", "esc cancel", "up/down history", "? help"}
-			}
-			if width < 70 {
-				hints = []string{"enter run", "esc cancel", "? help"}
-			}
+			hints = fittingHints(width,
+				[]string{"enter run", "esc cancel", "up/down history", "ctrl+u clear", "? help", "ctrl+c quit"},
+				[]string{"enter run", "esc cancel", "up/down history", "? help"},
+				[]string{"enter run", "esc cancel", "? help"})
 		case FocusFilter:
-			hints = []string{"type fuzzy", "' exact", "re: regex", "left/right edit", "up/down history", "ctrl+u clear", "enter/esc tasks", "? help"}
-			if width < 100 {
-				hints = []string{"type fuzzy", "left/right edit", "up/down history", "ctrl+u clear", "enter/esc", "? help"}
-			}
-			if width < 70 {
-				hints = []string{"left/right edit", "up/down hist", "esc", "? help"}
-			}
+			hints = fittingHints(width,
+				[]string{"type fuzzy", "' exact", "re: regex", "left/right edit", "up/down history", "ctrl+u clear", "enter/esc tasks", "? help"},
+				[]string{"type fuzzy", "left/right edit", "up/down history", "ctrl+u clear", "enter/esc", "? help"},
+				[]string{"left/right edit", "up/down hist", "ctrl+u clear", "enter/esc tasks", "? help"},
+				[]string{"left/right edit", "up/down hist", "esc", "? help"})
 		case FocusLogs:
 			if m.outputSelection.active() {
 				hints = []string{"SELECT", "y copy", "esc clear", "pgup/pgdn scroll", "tab tasks", "? help"}
@@ -2458,100 +2337,57 @@ func (m Model) renderFooter(width int) string {
 				hints = []string{"y copy all", "pgup/pgdn scroll", "f follow", "tab tasks", "? help", "q quit"}
 			}
 		default:
-			fullHints := []string{": command", "space select", "f/r/o status", "O options", "x cancel", "tab output", "? help", "q quit"}
+			full := []string{": command", "space select", "f/r/o status", "O options", "x cancel", "tab output", "? help", "q quit"}
+			compact := []string{": cmd", "space sel", "f/r/o stat", "O opts", "tab pane", "? help", "q quit"}
+			narrow := []string{"space sel", "f/r/o", "O op", "tab out", "? help", "q quit"}
 			if m.hasActiveTargetFilter() {
-				fullHints[2] = "esc clear filter"
-			}
-			hints = fullHints
-			if footerHintContentWidth(fullHints) > width {
-				hints = []string{": cmd", "space sel", "f/r/o stat", "O opts", "tab pane", "? help", "q quit"}
-				if m.hasActiveTargetFilter() {
-					hints[2] = "esc clear"
-				}
-			}
-			if width < 70 {
-				hints = []string{"space sel", "f/r/o", "O op", "tab out", "? help", "q quit"}
-				if m.hasActiveTargetFilter() {
-					hints[1] = "esc clear"
-				}
+				full[2], compact[2], narrow[1] = "esc clear filter", "esc clear", "esc clear"
 			}
 			if !m.hasActiveRuns() && m.failedCount() > 0 {
-				hints = append([]string{"R failed"}, hints...)
+				full = append([]string{"R failed"}, full...)
+				compact = append([]string{"R failed"}, compact...)
+				narrow = append([]string{"R failed"}, narrow...)
 			}
+			hints = fittingHints(width, full, compact, narrow)
 		}
 	}
-	return renderFooterHintGrid(hints, width, 1)
+	return m.th.HelpBar(footerHints(hints), width)
 }
 
-type footerHint struct {
-	key   string
-	label string
-}
-
-func renderFooterHintGrid(rawHints []string, width int, rows int) string {
-	if rows <= 0 {
-		rows = 1
+// fittingHints returns the first variant whose help bar fits width without
+// truncating a label, or the last one when none does. Variants go from the
+// most to the least detailed.
+func fittingHints(width int, variants ...[]string) []string {
+	for _, variant := range variants {
+		if theme.HelpBarWidth(footerHints(variant)) <= width {
+			return variant
+		}
 	}
-	hints := make([]footerHint, 0, len(rawHints))
-	for _, hint := range rawHints {
+	return variants[len(variants)-1]
+}
+
+// footerHints converts "key label" strings into help bar hints. "SELECT" and
+// entries starting with "no" are mode labels without a key.
+func footerHints(raw []string) []theme.Hint {
+	hints := make([]theme.Hint, 0, len(raw))
+	for _, hint := range raw {
 		hints = append(hints, parseFooterHint(hint))
 	}
-	if len(hints) == 0 {
-		return strings.Repeat(" ", width)
-	}
-	columns := (len(hints) + rows - 1) / rows
-	lines := make([]string, 0, rows)
-	for row := 0; row < rows; row++ {
-		cells := make([]footerHint, 0, columns)
-		for column := 0; column < columns; column++ {
-			index := column*rows + row
-			if index >= len(hints) {
-				continue
-			}
-			cells = append(cells, hints[index])
-		}
-		lines = append(lines, styleFooterHintCells(cells, width))
-	}
-	return strings.Join(lines, "\n")
+	return hints
 }
 
-func footerHintContentWidth(rawHints []string) int {
-	cells := make([]footerHint, 0, len(rawHints))
-	for _, hint := range rawHints {
-		cells = append(cells, parseFooterHint(hint))
-	}
-	return footerHintCellsWidth(cells)
-}
-
-func footerHintCellsWidth(cells []footerHint) int {
-	width := 1
-	for i, cell := range cells {
-		if i > 0 {
-			width += 2
-		}
-		if cell.key != "" {
-			width += lipgloss.Width(footerShortcutToken(cell.key))
-			if cell.label != "" {
-				width++
-			}
-		}
-		width += lipgloss.Width(cell.label)
-	}
-	return width
-}
-
-func parseFooterHint(hint string) footerHint {
+func parseFooterHint(hint string) theme.Hint {
 	if hint == "SELECT" {
-		return footerHint{label: hint}
+		return theme.Hint{Label: hint}
 	}
 	key, label, ok := strings.Cut(hint, " ")
 	if !ok {
-		return footerHint{key: hint}
+		return theme.Hint{Key: hint}
 	}
 	if key == "no" {
-		return footerHint{label: titleFooterLabel(hint)}
+		return theme.Hint{Label: titleFooterLabel(hint)}
 	}
-	return footerHint{key: key, label: titleFooterLabel(label)}
+	return theme.Hint{Key: key, Label: titleFooterLabel(label)}
 }
 
 func titleFooterLabel(label string) string {
@@ -2561,125 +2397,9 @@ func titleFooterLabel(label string) string {
 	return strings.ToUpper(label[:1]) + label[1:]
 }
 
-func styleFooterHintCells(cells []footerHint, width int) string {
-	if len(cells) == 0 {
-		return strings.Repeat(" ", width)
-	}
-	if noColorEnabled() {
-		return plainFooterHintCells(cells, width)
-	}
-	labelWidths := fitFooterLabelWidths(cells, width)
-	var b strings.Builder
-	labelStyle := ansiForegroundHex(footerLabelHex)
-	shortcutStyle := ansiForegroundHex(footerShortcutHex)
-	b.WriteString(labelStyle)
-	b.WriteByte(' ')
-	for i, cell := range cells {
-		if i > 0 {
-			b.WriteString("  ")
-		}
-		if cell.key != "" {
-			b.WriteString(shortcutStyle)
-			b.WriteString("\x1b[1m")
-			b.WriteString(footerShortcutToken(cell.key))
-			b.WriteString("\x1b[22m")
-		}
-		label := truncateVisible(cell.label, labelWidths[i])
-		if label != "" {
-			if cell.key != "" {
-				b.WriteByte(' ')
-			}
-			b.WriteString(labelStyle)
-			b.WriteString(label)
-		}
-	}
-	missing := width - lipgloss.Width(stripANSIForWidth(b.String()))
-	if missing > 0 {
-		b.WriteString(strings.Repeat(" ", missing))
-	}
-	b.WriteString("\x1b[0m")
-	return b.String()
-}
-
-func plainFooterHintCells(cells []footerHint, width int) string {
-	labelWidths := fitFooterLabelWidths(cells, width)
-	var b strings.Builder
-	b.WriteByte(' ')
-	for i, cell := range cells {
-		if i > 0 {
-			b.WriteString("  ")
-		}
-		if cell.key != "" {
-			b.WriteString(footerShortcutToken(cell.key))
-		}
-		label := truncateVisible(cell.label, labelWidths[i])
-		if label != "" {
-			if cell.key != "" {
-				b.WriteByte(' ')
-			}
-			b.WriteString(label)
-		}
-	}
-	return padRightVisible(truncateVisible(b.String(), width), width)
-}
-
-func footerShortcutToken(key string) string {
-	return "[" + key + "]"
-}
-
-func fitFooterLabelWidths(cells []footerHint, width int) []int {
-	labelWidths := make([]int, len(cells))
-	fixedWidth := 1 + max(0, len(cells)-1)*2
-	totalLabelWidth := 0
-	for i, cell := range cells {
-		if cell.key != "" {
-			fixedWidth += lipgloss.Width(footerShortcutToken(cell.key))
-			if cell.label != "" {
-				fixedWidth++
-			}
-		}
-		labelWidths[i] = lipgloss.Width(cell.label)
-		totalLabelWidth += labelWidths[i]
-	}
-	availableLabelWidth := max(0, width-fixedWidth)
-	for totalLabelWidth > availableLabelWidth {
-		longest := -1
-		for i, labelWidth := range labelWidths {
-			if labelWidth > 0 && (longest == -1 || labelWidth > labelWidths[longest]) {
-				longest = i
-			}
-		}
-		if longest == -1 {
-			break
-		}
-		labelWidths[longest]--
-		totalLabelWidth--
-	}
-	return labelWidths
-}
-
-func stripANSIForWidth(value string) string {
-	var b strings.Builder
-	inEscape := false
-	for i := 0; i < len(value); i++ {
-		char := value[i]
-		if inEscape {
-			if (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') {
-				inEscape = false
-			}
-			continue
-		}
-		if char == '\x1b' {
-			inEscape = true
-			continue
-		}
-		b.WriteByte(char)
-	}
-	return b.String()
-}
-
+// compactMode reports whether the terminal is too narrow for two panels.
 func (m Model) compactMode(width int) bool {
-	return width < 100
+	return width < theme.BreakCompact
 }
 
 func (m Model) singlePanelWidth(width int) int {
@@ -2692,22 +2412,26 @@ func (m Model) highlightMatch(value string) string {
 		return value
 	}
 	if filter.mode == targetFilterModeRegex {
-		return highlightMatchRanges(value, filter.matchRanges(value))
+		return m.highlightMatchRanges(value, filter.matchRanges(value))
 	}
-	index := indexFold(value, filter.query)
-	if index < 0 {
-		if filter.mode == targetFilterModeExact {
-			return value
-		}
-		return highlightFuzzyMatch(value, filter.query)
-	}
-	before := value[:index]
-	match := value[index : index+len(filter.query)]
-	after := value[index+len(filter.query):]
-	return before + matchStyle.Render(match) + after
+	return m.highlightQuery(value, filter.query, filter.mode == targetFilterModeExact)
 }
 
-func highlightMatchRanges(value string, ranges []filterMatchRange) string {
+// highlightQuery marks where query matches value: the first literal match,
+// or, unless exact, the fuzzy-matched characters.
+func (m Model) highlightQuery(value, query string, exact bool) string {
+	index := indexFold(value, query)
+	if index < 0 {
+		if exact {
+			return value
+		}
+		return m.highlightFuzzyMatch(value, query)
+	}
+	end := index + len(query)
+	return value[:index] + m.th.Text.Match.Render(value[index:end]) + value[end:]
+}
+
+func (m Model) highlightMatchRanges(value string, ranges []filterMatchRange) string {
 	if len(ranges) == 0 {
 		return value
 	}
@@ -2715,14 +2439,14 @@ func highlightMatchRanges(value string, ranges []filterMatchRange) string {
 	last := 0
 	for _, match := range ranges {
 		b.WriteString(value[last:match.start])
-		b.WriteString(matchStyle.Render(value[match.start:match.end]))
+		b.WriteString(m.th.Text.Match.Render(value[match.start:match.end]))
 		last = match.end
 	}
 	b.WriteString(value[last:])
 	return b.String()
 }
 
-func highlightFuzzyMatch(value string, query string) string {
+func (m Model) highlightFuzzyMatch(value string, query string) string {
 	indexes := fuzzyIndexesFold(value, query)
 	if len(indexes) == 0 {
 		return value
@@ -2734,7 +2458,7 @@ func highlightFuzzyMatch(value string, query string) string {
 	var b strings.Builder
 	for index, r := range value {
 		if _, ok := matched[index]; ok {
-			b.WriteString(matchStyle.Render(string(r)))
+			b.WriteString(m.th.Text.Match.Render(string(r)))
 			continue
 		}
 		b.WriteRune(r)
@@ -2742,48 +2466,13 @@ func highlightFuzzyMatch(value string, query string) string {
 	return b.String()
 }
 
-func (m Model) focusName() string {
-	switch m.Focus {
-	case FocusCommand:
-		return "command"
-	case FocusFilter:
-		return "filter"
-	case FocusLogs:
-		return "output"
-	default:
-		return "tasks"
-	}
-}
-
-func (m Model) statusLabel(status core.Status) string {
-	if status == "" {
-		status = core.StatusIdle
-	}
-	switch status {
-	case core.StatusIdle:
-		return "○ idle"
-	case core.StatusQueued:
-		return "◌ queued"
-	case core.StatusRunning:
-		return spinnerFrame(m.spinnerFrame) + " running"
-	case core.StatusSucceeded:
-		return "✓ ok"
-	case core.StatusFailed:
-		return "✕ failed"
-	case core.StatusCancelled:
-		return "– cancelled"
-	case core.StatusSkipped:
-		return "○ skipped"
-	default:
-		return string(status)
-	}
-}
-
 func (m Model) helpRows(width ...int) []string {
 	columns := 3
-	if len(width) > 0 && width[0] < 96 {
+	if len(width) > 0 && width[0] < helpThreeColumnWidth {
 		columns = 2
 	}
+	sym := m.th.Sym
+	orKeys := " " + sym.Separator + " "
 	sections := []helpSection{
 		{
 			id:    "global",
@@ -2824,17 +2513,17 @@ func (m Model) helpRows(width ...int) []string {
 			id:    "tasks",
 			title: "Tasks",
 			bindings: []helpBinding{
-				{"up/down · j/k", "move"}, {"n/N", "next/prev match"}, {"g/G", "first/last"},
+				{"up/down" + orKeys + "j/k", "move"}, {"n/N", "next/prev match"}, {"g/G", "first/last"},
 				{"space", "toggle select tree"}, {"a", m.bulkSelectionLabel()}, {"f/r/o", "failed/running/ok"},
-				{"left/right · h/l", "fold/unfold"}, {"enter", "run selected"}, {"del/x", "cancel selected"},
+				{"left/right" + orKeys + "h/l", "fold/unfold"}, {"enter", "run selected"}, {"del/x", "cancel selected"},
 			},
 		},
 		{
 			id:    "runs",
 			title: "Runs and status",
 			bindings: []helpBinding{
-				{"R", "rerun failed"}, {"spinner", "running"}, {"◌", "queued"}, {"✓", "ok"},
-				{"✕", "failed"}, {"–", "cancelled"},
+				{"R", "rerun failed"}, {"spinner", "running"}, {sym.Queued, "queued"}, {sym.Success, "ok"},
+				{sym.Failure, "failed"}, {sym.Cancelled, "cancelled"},
 			},
 		},
 		{
@@ -2894,26 +2583,30 @@ func (m Model) helpRows(width ...int) []string {
 		if i > 0 {
 			rows = append(rows, "")
 		}
-		rows = append(rows, sectionStyle.Render(section.title))
-		rows = append(rows, formatHelpBindings(section.bindings, columns)...)
+		rows = append(rows, m.th.Section(section.title))
+		rows = append(rows, m.formatHelpBindings(section.bindings, columns)...)
 	}
 	return rows
 }
 
-func formatHelpBindings(bindings []helpBinding, columns int) []string {
+// Keymap layout: three columns of fixed-width cells on wide terminals.
+const (
+	helpThreeColumnWidth = 96
+	helpCellWidth        = 28
+)
+
+func (m Model) formatHelpBindings(bindings []helpBinding, columns int) []string {
 	if columns < 1 {
 		columns = 1
 	}
 	rows := make([]string, 0, (len(bindings)+columns-1)/columns)
-	cellWidth := 28
 	for i := 0; i < len(bindings); i += columns {
 		cells := make([]string, 0, columns)
 		for j := 0; j < columns && i+j < len(bindings); j++ {
 			binding := bindings[i+j]
-			cell := helpKeyStyle.Render(binding.key) + " " + helpDescStyle.Render(binding.description)
-			cells = append(cells, padRightVisible(cell, cellWidth))
+			cells = append(cells, theme.PadRight(m.th.KeyHint(binding.key, binding.description), helpCellWidth))
 		}
-		rows = append(rows, "  "+strings.Join(cells, " "))
+		rows = append(rows, theme.Indent(strings.Join(cells, theme.Gap(theme.Space1))))
 	}
 	return rows
 }
@@ -2948,87 +2641,69 @@ func (m Model) activeHelpSectionID() string {
 	}
 }
 
-func (m Model) paletteRows() []string {
+// paletteNameWidth is the width of the command name column of the palette.
+const paletteNameWidth = 16
+
+func (m Model) paletteRows(width int) []string {
 	input := m.Palette
 	if input == "" {
-		input = "<type command>"
+		input = m.th.Placeholder("type command")
 	}
 	matches := m.filteredPaletteCommands()
-	helpText := "0 matches   ctrl+u clear   esc close"
+	summary := m.th.Join(
+		m.th.Text.Subtle.Render("0 matches"),
+		m.th.KeyHint("ctrl+u", "clear"),
+		m.th.KeyHint("esc", "close"),
+	)
 	if len(matches) > 0 {
 		selected := matches[min(m.PalettePos, len(matches)-1)].Name
 		if strings.Contains(selected, " ") {
 			selected = "command"
 		}
-		helpText = fmt.Sprintf("%d fuzzy match(es)   enter %s   esc close   ↑↓ choose", len(matches), selected)
+		summary = m.th.Join(
+			m.th.Text.Subtle.Render(fmt.Sprintf("%d fuzzy match(es)", len(matches))),
+			m.th.KeyHint("enter", selected),
+			m.th.KeyHint("esc", "close"),
+			m.th.KeyHint(m.th.Sym.Up+m.th.Sym.Down, "choose"),
+		)
 	}
-	rows := []string{commandPromptStyle.Render(" : " + input + " ")}
-	panelHeight, _, _ := m.panelDimensions(max(60, m.Width), m.Height)
-	compact := m.Height > 0 && panelHeight-2 < len(matches)+3
+	rows := []string{m.th.Text.Key.Render(":") + theme.Gap(theme.Space1) + input}
+	panelHeight, _, _ := m.panelDimensions(max(theme.MinWidth, m.Width), m.Height)
+	compact := m.Height > 0 && panelHeight-theme.PanelChromeHeight < len(matches)+3
 	if !compact {
-		rows = append(rows, subtleStyle.Render(helpText), "")
+		rows = append(rows, summary, "")
 	}
 	if len(matches) == 0 {
-		return append(rows, "  no commands; backspace or ctrl+u to edit")
+		return append(rows, m.th.EmptyState("No command matches", "backspace or ctrl+u to edit")...)
 	}
 	for i, command := range matches {
-		prefix := "  "
-		if i == m.PalettePos {
-			prefix = "› "
-		}
 		name := m.highlightPaletteMatch(command.Name)
 		description := m.highlightPaletteMatch(command.Description)
-		line := prefix + padRightVisible(name, 16) + description
+		line := m.th.CursorPrefix(i == m.PalettePos) + theme.PadRight(name, paletteNameWidth) + description
+		state := theme.StateNormal
 		if i == m.PalettePos {
-			line = paletteActiveStyle.Render(padRightVisible(line, 72))
+			state = theme.StateSelected
 		}
-		rows = append(rows, line)
+		rows = append(rows, m.th.ListRow(line, width, state))
 	}
 	return rows
 }
 
 func (m Model) highlightPaletteMatch(value string) string {
-	query := strings.TrimSpace(m.Palette)
-	if query == "" {
-		return value
-	}
-	query, exact := filterQuery(query)
-	if query == "" {
-		return value
-	}
-	index := indexFold(value, query)
-	if index >= 0 {
-		before := value[:index]
-		match := value[index : index+len(query)]
-		after := value[index+len(query):]
-		return before + matchStyle.Render(match) + after
-	}
-	if exact {
-		return value
-	}
-	return highlightFuzzyMatch(value, query)
+	return m.highlightSearch(value, m.Palette)
 }
 
 func (m Model) highlightHistoryMatch(value string) string {
-	query := strings.TrimSpace(m.HistoryFilter)
+	return m.highlightSearch(value, m.HistoryFilter)
+}
+
+// highlightSearch marks the matches of a palette or history search query.
+func (m Model) highlightSearch(value, search string) string {
+	query, exact := filterQuery(strings.TrimSpace(search))
 	if query == "" {
 		return value
 	}
-	query, exact := filterQuery(query)
-	if query == "" {
-		return value
-	}
-	index := indexFold(value, query)
-	if index >= 0 {
-		before := value[:index]
-		match := value[index : index+len(query)]
-		after := value[index+len(query):]
-		return before + matchStyle.Render(match) + after
-	}
-	if exact {
-		return value
-	}
-	return highlightFuzzyMatch(value, query)
+	return m.highlightQuery(value, query, exact)
 }
 
 func formatHistoryTime(value time.Time) string {
@@ -3294,7 +2969,7 @@ func (m Model) completionNotice() string {
 	stats := m.statusCounts()
 	notice := fmt.Sprintf("run complete: %d ok, %d failed, %d cancelled", stats[core.StatusSucceeded], stats[core.StatusFailed], stats[core.StatusCancelled])
 	if stats[core.StatusFailed] > 0 {
-		notice += " · press R to rerun failed"
+		notice += m.th.Sym.Sep() + "press R to rerun failed"
 	}
 	return notice
 }
@@ -3361,7 +3036,7 @@ func (m Model) selectedActiveTargetSummary(width int) string {
 	if len(names) > 3 {
 		summary = strings.Join(names[:3], ", ") + fmt.Sprintf(", +%d more", len(names)-3)
 	}
-	return truncateVisible(summary, width)
+	return m.th.Truncate(summary, width)
 }
 
 func (m Model) statusTargetSummary(status core.Status, width int, extra ...core.Status) string {
@@ -3383,7 +3058,7 @@ func (m Model) statusTargetSummary(status core.Status, width int, extra ...core.
 	if len(names) > 3 {
 		summary = strings.Join(names[:3], ", ") + fmt.Sprintf(", +%d more", len(names)-3)
 	}
-	return truncateVisible(summary, width)
+	return m.th.Truncate(summary, width)
 }
 
 func (m Model) failedCount() int {

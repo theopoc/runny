@@ -1,0 +1,24 @@
+╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
+│ DIRECTORY                                                STATUS         TIME │
+│ showing 1-4 of 4 •                                                           │
+│ › [●] ▾ api                                              ✓ ok              — │
+│   [●]     api/cmd                                        ✗ failed          — │
+│   [ ]   web                                              ○ idle            — │
+│   [●]   worker                                           ⊘ cancelled       — │
+│                                                                              │
+│                                                                              │
+│                             ╭─────────────────╮                              │
+│                             │   Quit runny?   │                              │
+│                             │ [ Yes ]  [ No ] │                              │
+│                             ╰─────────────────╯                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                        follow:on
+ [tab] Switch  [enter] Choose  [y] Yes  [n] No  [esc] Cancel

@@ -225,7 +225,7 @@ func TestOptionsDisplaySubmenuOnlyShowsFollowOutput(t *testing.T) {
 	model.OptionsTab = 2
 	model.OptionsPos = int(optionFollowOutput)
 	rendered := stripANSI(model.renderOptionsOverlay(60, 17))
-	for _, want := range []string{"[3 Display]", "Follow output", "Keeps output pinned to newest line."} {
+	for _, want := range []string{"3 Display", "Follow output", "Keeps output pinned to newest line."} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("display category missing %q:\n%s", want, rendered)
 		}

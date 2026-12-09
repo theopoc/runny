@@ -1,0 +1,24 @@
+ cmd: pnpm test · 3/4 selected · parallel/auto
+╭─ Filter ─────────────────────────────────────────────────────────────────────╮
+│ re:[                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Tasks ──────────────────────────────────────────────────────────────────────╮
+│ DIRECTORY                                                STATUS         TIME │
+│ Invalid regex for /re:[                                                      │
+│   invalid regex: missing closing ]: `[`                                      │
+│   edit query, ctrl+u clears filter, esc returns to tasks                     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ● 0 running · ◌ 0 queued · ✓ 1 ok · ✗ 1 failed                        follow:on
+ [left/right] Edit  [up/down] Hist  [ctrl+u] Clear  [enter/esc] Tasks  [?] Help

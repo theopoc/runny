@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
@@ -306,26 +305,22 @@ func TestCommandSelectionCopiesWithControlOrCommandC(t *testing.T) {
 	}
 }
 
-func TestCommandSelectionKeepsFollowingTextColor(t *testing.T) {
-	originalStyle := commandInputStyle
-	commandInputStyle = commandInputStyle.Underline(true)
-	t.Cleanup(func() { commandInputStyle = originalStyle })
+func TestCommandSelectionLeavesFollowingTextUnstyled(t *testing.T) {
 	model := NewModel(Options{Command: "for seq in"})
 	model.openCommandOverlay()
 	model.setCommandCursor(4, false)
 	model.moveCommandCursor(3, true)
 
 	rendered := model.renderCommandInputValue(80)
-	if !regexp.MustCompile("\\x1b\\[[0-9;]*4[0-9;]*mi").MatchString(rendered) {
-		t.Fatalf("text after selection should restore command color: %q", rendered)
+	if !containsANSIBackground(rendered) {
+		t.Fatalf("selection should be filled: %q", rendered)
+	}
+	if !strings.HasSuffix(rendered, "in") {
+		t.Fatalf("text after selection should return to the default foreground: %q", rendered)
 	}
 }
 
 func TestCommandSelectionFromEndIncludesFirstCharacter(t *testing.T) {
-	originalStyle := commandSelectionStyle
-	commandSelectionStyle = commandSelectionStyle.Underline(true)
-	t.Cleanup(func() { commandSelectionStyle = originalStyle })
-
 	model := NewModel(Options{Command: "sdmlkq"})
 	model.openCommandOverlay()
 	model.moveCommandCursorToEnd()
@@ -337,7 +332,7 @@ func TestCommandSelectionFromEndIncludesFirstCharacter(t *testing.T) {
 		t.Fatalf("selection = %q, want complete command %q", got, model.Command)
 	}
 	rendered := model.renderCommandInputValue(80)
-	wantFirst := commandSelectionStyle.Render("s")
+	wantFirst := sgrPrefix(model.th.Text.Selection) + "s"
 	if !strings.HasPrefix(rendered, wantFirst) {
 		t.Fatalf("first selected character should keep selection style: got %q, want prefix %q", rendered, wantFirst)
 	}
