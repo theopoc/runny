@@ -105,6 +105,7 @@ type Modal struct {
 	Title  string
 	Rows   []string
 	Width  int  // available width
+	Outer  int  // exact outer width; overrides Width and Fit
 	Height int  // outer height; 0 fits the rows
 	Fit    bool // shrink to the widest row instead of the proportional width
 	Danger bool
@@ -130,6 +131,9 @@ func (th *Theme) Modal(m Modal) []string {
 			width = max(width, ansi.StringWidth(row)+PanelChromeWidth)
 		}
 		width = min(m.Width, width)
+	}
+	if m.Outer > 0 {
+		width = m.Outer
 	}
 	state := StateFocus
 	if m.Danger {
@@ -296,12 +300,16 @@ func (th *Theme) CursorPrefix(current bool) string {
 	return Gap(Space2)
 }
 
-// ListRow renders one row of a selectable list at exactly width cells.
-// StateSelected fills the row with the selection style; StateDisabled dims it.
+// ListRow renders one row of a list at exactly width cells. StateSelected
+// fills the row with the selection style, for the current row of a
+// selectable list or table. StateFocus marks the current control of a form in
+// the accent color without a fill. StateDisabled dims the row.
 func (th *Theme) ListRow(text string, width int, state State) string {
 	switch state {
-	case StateSelected, StateFocus:
-		return th.Text.Selection.Render(th.Fit(ansi.Strip(text), width))
+	case StateSelected:
+		return th.fill(th.Fit(text, width))
+	case StateFocus:
+		return th.Text.Title.Render(th.Fit(ansi.Strip(text), width))
 	case StateDisabled:
 		return th.Text.Disabled.Render(th.Fit(ansi.Strip(text), width))
 	case StateError:
@@ -309,6 +317,36 @@ func (th *Theme) ListRow(text string, width int, state State) string {
 	default:
 		return th.Fit(text, width)
 	}
+}
+
+// fill renders text with the selection style. Every other style is dropped so
+// the row reads as one block, except match highlights, which stay visible.
+func (th *Theme) fill(text string) string {
+	const marker = "\x00"
+	bounds := strings.SplitN(th.Text.Match.Render(marker), marker, 2)
+	open, reset := bounds[0], bounds[len(bounds)-1]
+	if open == "" || !strings.Contains(text, open) {
+		return th.Text.Selection.Render(ansi.Strip(text))
+	}
+	var b strings.Builder
+	for text != "" {
+		start := strings.Index(text, open)
+		if start < 0 {
+			b.WriteString(th.Text.Selection.Render(ansi.Strip(text)))
+			break
+		}
+		if plain := ansi.Strip(text[:start]); plain != "" {
+			b.WriteString(th.Text.Selection.Render(plain))
+		}
+		text = text[start+len(open):]
+		end := strings.Index(text, reset)
+		if end < 0 {
+			end = len(text)
+		}
+		b.WriteString(th.Text.Match.Render(text[:end]))
+		text = text[min(len(text), end+len(reset)):]
+	}
+	return b.String()
 }
 
 // ---------------------------------------------------------------- Table ---
@@ -520,12 +558,8 @@ func (th *Theme) Progress(done, total, width int) string {
 	if total > 0 {
 		filled = min(barWidth, max(0, done)*barWidth/total)
 	}
-	full, empty := "━", "─"
-	if !th.Unicode {
-		full, empty = "=", "-"
-	}
-	return th.Text.Accent.Render(strings.Repeat(full, filled)) +
-		th.Text.Subtle.Render(strings.Repeat(empty, barWidth-filled)) +
+	return th.Text.Accent.Render(strings.Repeat(th.Sym.BarFull, filled)) +
+		th.Text.Subtle.Render(strings.Repeat(th.Sym.BarEmpty, barWidth-filled)) +
 		th.Text.Muted.Render(count)
 }
 

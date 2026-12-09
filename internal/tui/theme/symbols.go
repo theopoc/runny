@@ -38,6 +38,9 @@ type Symbols struct {
 	TopLeft, TopRight, BottomLeft, BottomRight string
 	Horizontal, Vertical                       string
 
+	// Progress bar
+	BarFull, BarEmpty string
+
 	Spinner []string
 }
 
@@ -50,6 +53,7 @@ var unicodeSymbols = Symbols{
 	Up: "↑", Down: "↓", UpDown: "↕",
 	TopLeft: "╭", TopRight: "╮", BottomLeft: "╰", BottomRight: "╯",
 	Horizontal: "─", Vertical: "│",
+	BarFull: "━", BarEmpty: "─",
 	Spinner: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
 }
 
@@ -62,12 +66,13 @@ var asciiSymbols = Symbols{
 	Up: "^", Down: "v", UpDown: "^v",
 	TopLeft: "+", TopRight: "+", BottomLeft: "+", BottomRight: "+",
 	Horizontal: "-", Vertical: "|",
+	BarFull: "=", BarEmpty: "-",
 	Spinner: []string{"|", "/", "-", "\\"},
 }
 
-// SpinnerFrames is the number of frames of the Unicode spinner; frame
-// counters wrap on it so the animation phase is stable across symbol sets.
-const SpinnerFrames = 10
+// SpinnerCycle is the period frame counters wrap on. It is a multiple of both
+// spinner lengths, so the animation never skips when the counter wraps.
+const SpinnerCycle = 20
 
 func symbolsFor(unicode bool) Symbols {
 	if unicode {

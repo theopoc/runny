@@ -460,3 +460,38 @@ func xtermHex(t *testing.T, index string) string {
 	steps := []int{0, 95, 135, 175, 215, 255}
 	return fmt.Sprintf("#%02X%02X%02X", steps[n/36], steps[(n/6)%6], steps[n%6])
 }
+
+func TestListRowStates(t *testing.T) {
+	for name, th := range allThemes() {
+		t.Run(name, func(t *testing.T) {
+			focus := th.ListRow("› Serial execution", 30, StateFocus)
+			if use := scanSGR(focus); use.background || use.reverse {
+				t.Fatalf("form focus must not fill the row: %q", focus)
+			}
+			if Width(focus) != 30 {
+				t.Fatalf("focus row width = %d, want 30", Width(focus))
+			}
+
+			text := "› " + th.Text.Muted.Render("api/") + th.Text.Match.Render("web") + " rest"
+			selected := th.ListRow(text, 30, StateSelected)
+			if Width(selected) != 30 || ansi.Strip(selected) != PadRight("› api/web rest", 30) {
+				t.Fatalf("selected row text = %q", ansi.Strip(selected))
+			}
+			if !th.plain() && !strings.Contains(selected, th.Text.Match.Render("web")) {
+				t.Fatalf("selected row should keep the match highlight: %q", selected)
+			}
+			if th.HasColor() && strings.Contains(selected, th.Text.Muted.Render("api/")) {
+				t.Fatalf("selected row should drop other foreground styles: %q", selected)
+			}
+		})
+	}
+}
+
+func TestModalOuterWidthIsExact(t *testing.T) {
+	th := Default()
+	for _, line := range th.Modal(Modal{Title: "Options", Rows: []string{"row"}, Width: 200, Outer: 61}) {
+		if Width(line) != 61 {
+			t.Fatalf("modal line width = %d, want 61: %q", Width(line), line)
+		}
+	}
+}
