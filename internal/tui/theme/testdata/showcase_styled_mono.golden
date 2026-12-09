@@ -1,0 +1,100 @@
+ ␛[1mrunny design system␛[m␛[2m · ␛[mdark theme, Ascii, unicode                               
+                                                                                
+␛[1mColor tokens␛[m                                                                    
+  fg␛[2m · ␛[mfg.muted␛[2m · ␛[m␛[2mfg.subtle␛[m␛[2m · ␛[mborder␛[2m · ␛[mborder.focus␛[2m · ␛[maccent                    
+  success␛[2m · ␛[mwarning␛[2m · ␛[merror␛[2m · ␛[minfo␛[2m · ␛[m␛[1;7m selection ␛[m␛[2m · ␛[m␛[1;7m danger ␛[m␛[2m · ␛[m␛[1;4;4mm␛[m␛[1;4;4ma␛[m␛[1;4;4mt␛[m␛[1;4;4mc␛[m␛[1;4;4mh␛[m             
+                                                                                
+␛[1mTypography␛[m                                                                      
+  ␛[1mbold: titles, keys, statuses␛[m␛[2m · ␛[m␛[2mfaint: disabled␛[m␛[2m · ␛[m␛[3;2mitalic: placeholders␛[m         
+  ␛[1;4;4mu␛[m␛[1;4;4mn␛[m␛[1;4;4md␛[m␛[1;4;4me␛[m␛[1;4;4mr␛[m␛[1;4;4ml␛[m␛[1;4;4mi␛[m␛[1;4;4mn␛[m␛[1;4;4me␛[m␛[1;4;4m:␛[m␛[4m ␛[m␛[1;4;4ma␛[m␛[1;4;4mc␛[m␛[1;4;4mt␛[m␛[1;4;4mi␛[m␛[1;4;4mv␛[m␛[1;4;4me␛[m␛[4m ␛[m␛[1;4;4mt␛[m␛[1;4;4ma␛[m␛[1;4;4mb␛[m␛[2m · ␛[mreverse: cursor ␛[7mc␛[mell                                  
+                                                                                
+␛[1mSymbols␛[m                                                                         
+  ✓ success  ✗ failure  ⚠ warning  ↗ sent                                       
+  ● running  ◌ queued  ○ idle  – skipped  ⊘ cancelled                           
+  › cursor  [●] [-] [ ] checkbox  ▸ ▾ fold  ● on  ○ off  ◇ locked               
+  ↑ ↓ ↕ scroll  • all visible  … truncated  — empty  · separator                
+                                                                                
+␛[1mHeader / status bar␛[m                                                             
+ command: ␛[1mpnpm test␛[m · targets: 3/4 selected                                     
+ ␛[1m● 1 running␛[m␛[2m · ␛[m◌ 1 queued␛[2m · ␛[m␛[1m✓ 2 ok␛[m␛[2m · ␛[m␛[1m✗ 1 failed␛[m␛[2m · ␛[m• workers set to 4   follow:on
+ ␛[1m✗ no selected targets; press a to select all␛[m                                   
+                                                                                
+␛[1mPanel: normal, focus␛[m                                                            
+╭─ ␛[1mNormal␛[m ────────────────────────────╮  ╭─ ␛[1m▸ Focus␛[m ───────────────────────────╮
+│ resting border, muted title         │  │ accent border, accent bold title    │
+╰─────────────────────────────────────╯  ╰─────────────────────────────────────╯
+                                                                                
+␛[1mPanel: disabled, error␛[m                                                          
+␛[2m╭─␛[m ␛[2mDisabled␛[m ␛[2m──────────────────────────╮␛[m  ╭─ ␛[1mError␛[m ─────────────────────────────╮
+␛[2m│␛[m ␛[2mbehind a modal␛[m                      ␛[2m│␛[m  │ destructive or failed               │
+␛[2m╰─────────────────────────────────────╯␛[m  ╰─────────────────────────────────────╯
+                                                                                
+␛[1mSelectable list␛[m                                                                 
+╭─ ␛[1m▸ Tasks␛[m ────────────────────────────────────────────────────────────────────╮
+│   [●] normal row                                                             │
+│ ␛[1;7m› [●] selected row (cursor)                                                 ␛[m │
+│   [-] partially checked row                                                  │
+│ ␛[2m  [ ] disabled row                                                          ␛[m │
+│   [ ] a row with a very long label that is truncated with an ellipsis becau… │
+╰──────────────────────────────────────────────────────────────────────────────╯
+                                                                                
+␛[1mTable␛[m                                                                           
+╭─ ␛[1mHistory␛[m ────────────────────────────────────────────────────────────────────╮
+│ ␛[1m  TARGET                                                STATUS          TIME␛[m │
+│   api                                                   ␛[1m⠋ running␛[m         3s │
+│ ␛[1;7m› web                                                   ✓ ok           640ms␛[m │
+│   worker                                                ␛[1m✗ failed␛[m          1s │
+│   docs                                                  ◌ queued           — │
+│   infra                                                 ⊘ cancelled        — │
+│   tools                                                 – skipped          — │
+│   site                                                  ○ idle             — │
+╰──────────────────────────────────────────────────────────────────────────────╯
+                                                                                
+␛[1mInput: focus, selection, overflow, placeholder, error␛[m                           
+╭─ ␛[1m▸ Filter␛[m ────────────╮  ╭─ ␛[1m▸ Filter␛[m ────────────╮  ╭─ ␛[1m▸ Filter␛[m ────────────╮ 
+│ api␛[7m ␛[m                  │  │ ␛[1;7ms␛[m␛[1;7me␛[m␛[1;7mr␛[m␛[1;7mv␛[mices␛[7m ␛[m             │  │ ␛[2m…␛[mices␛[7m/␛[mapi/cm␛[2m…␛[m         │ 
+╰───────────────────────╯  ╰───────────────────────╯  ╰───────────────────────╯ 
+╭─ ␛[1mFilter␛[m ──────────────╮  ╭─ ␛[1mFilter␛[m ──────────────╮  ␛[2m╭─␛[m ␛[2mFilter␛[m ␛[2m──────────────╮␛[m 
+│ ␛[3;2mtype to filter␛[m        │  │ re:[␛[7m ␛[m                 │  ␛[2m│␛[m ␛[2mlocked␛[m                ␛[2m│␛[m 
+╰───────────────────────╯  ╰───────────────────────╯  ␛[2m╰───────────────────────╯␛[m 
+                                                                                
+␛[1mButtons: normal, focus, danger focus, disabled␛[m                                  
+  [ Cancel ]  [␛[1;7m Confirm ␛[m]  [␛[1;7m Quit ␛[m]  ␛[2m[ Locked ]␛[m                                 
+                                                                                
+␛[1mTabs␛[m                                                                            
+  ␛[1;4;4m1␛[m␛[4m ␛[m␛[1;4;4mE␛[m␛[1;4;4mx␛[m␛[1;4;4me␛[m␛[1;4;4mc␛[m␛[1;4;4mu␛[m␛[1;4;4mt␛[m␛[1;4;4mi␛[m␛[1;4;4mo␛[m␛[1;4;4mn␛[m  2 Logging  3 Display                                             
+                                                                                
+␛[1mModal / confirm␛[m                                                                 
+╭─ ␛[1m▸ Rerun failed␛[m ───────────────────╮  ╭─────────────────╮                     
+│ 2 failed target(s) will run again. │  │   ␛[1mQuit runny?␛[m   │                     
+│ command pnpm test                  │  │ [ Yes ]  [␛[1;7m No ␛[m] │                     
+│                                    │  ╰─────────────────╯                     
+│ [␛[1;7m y Confirm ␛[m]  [ n Cancel ]        │                                          
+╰────────────────────────────────────╯                                          
+                                                                                
+␛[1mToast / notification␛[m                                                            
+␛[1m╭───────────────────────╮␛[m  ␛[1m╭─────────────────────╮␛[m  ␛[1m╭───────────────────╮␛[m       
+␛[1m│␛[m ␛[1m✓ Copied to clipboard␛[m ␛[1m│␛[m  ␛[1m│␛[m ␛[1m↗ Copy request sent␛[m ␛[1m│␛[m  ␛[1m│␛[m ␛[1m⚠ Nothing to copy␛[m ␛[1m│␛[m       
+␛[1m╰───────────────────────╯␛[m  ␛[1m╰─────────────────────╯␛[m  ␛[1m╰───────────────────╯␛[m       
+                                                                                
+␛[1mSpinner / progress␛[m                                                              
+  spinner ␛[1m⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏␛[m                                                   
+  progress ━━━━━━━━━━␛[2m──────────────␛[m 3/7                                         
+                                                                                
+␛[1mEmpty state␛[m                                                                     
+╭─ ␛[1mTasks␛[m ──────────────────────────────────────────────────────────────────────╮
+│ ␛[1mNo target directories found␛[m                                                  │
+│   runny executes inside child directories of current cwd                     │
+│   create directories or run from a project root                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+                                                                                
+␛[1mError message␛[m                                                                   
+  ␛[1m✗ command is empty; press : to edit␛[m                                           
+  ⚠ 2 targets cancelled                                                         
+  ✓ run finished                                                                
+  • zoom enabled                                                                
+                                                                                
+␛[1mHelp bar␛[m                                                                        
+ ␛[1m[:]␛[m Command  ␛[1m[space]␛[m Select  ␛[1m[tab]␛[m Output  ␛[1m[?]␛[m Help  ␛[1m[q]␛[m Quit                  
+ SELECT  ␛[1m[y]␛[m Copy  ␛[1m[esc]␛[m Clear  ␛[1m[pgup/pgdn]␛[m Scroll  ␛[1m[?]␛[m Help                    
+  ␛[1mup/down · j/k␛[m move    ␛[1menter␛[m run selected    ␛[1mesc␛[m close                         

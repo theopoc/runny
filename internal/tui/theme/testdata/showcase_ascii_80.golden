@@ -1,0 +1,100 @@
+ runny design system | dark theme, Ascii, ascii
+
+Color tokens
+  fg | fg.muted | fg.subtle | border | border.focus | accent
+  success | warning | error | info |  selection  |  danger  | match
+
+Typography
+  bold: titles, keys, statuses | faint: disabled | italic: placeholders
+  underline: active tab | reverse: cursor cell
+
+Symbols
+  + success  x failure  ! warning  > sent
+  * running  . queued  o idle  - skipped  / cancelled
+  > cursor  [x] [-] [ ] checkbox  + - fold  * on  o off  # locked
+  ^ v ^v scroll  - all visible  ... truncated  - empty  | separator
+
+Header / status bar
+ command: pnpm test | targets: 3/4 selected
+ * 1 running | . 1 queued | + 2 ok | x 1 failed | - workers set to 4   follow:on
+ x no selected targets; press a to select all
+
+Panel: normal, focus
++- Normal ----------------------------+  +- > Focus ---------------------------+
+| resting border, muted title         |  | accent border, accent bold title    |
++-------------------------------------+  +-------------------------------------+
+
+Panel: disabled, error
++- Disabled --------------------------+  +- Error -----------------------------+
+| behind a modal                      |  | destructive or failed               |
++-------------------------------------+  +-------------------------------------+
+
+Selectable list
++- > Tasks --------------------------------------------------------------------+
+|   [x] normal row                                                             |
+| > [x] selected row (cursor)                                                  |
+|   [-] partially checked row                                                  |
+|   [ ] disabled row                                                           |
+|   [ ] a row with a very long label that is truncated with an ellipsis bec... |
++------------------------------------------------------------------------------+
+
+Table
++- History --------------------------------------------------------------------+
+|   TARGET                                                STATUS          TIME |
+|   api                                                   | running         3s |
+| > web                                                   + ok           640ms |
+|   worker                                                x failed          1s |
+|   docs                                                  . queued           - |
+|   infra                                                 / cancelled        - |
+|   tools                                                 - skipped          - |
+|   site                                                  o idle             - |
++------------------------------------------------------------------------------+
+
+Input: focus, selection, overflow, placeholder, error
++- > Filter ------------+  +- > Filter ------------+  +- > Filter ------------+
+| api                   |  | services              |  | ...ices/api/cm...     |
++-----------------------+  +-----------------------+  +-----------------------+
++- Filter --------------+  +- Filter --------------+  +- Filter --------------+
+| type to filter        |  | re:[                  |  | locked                |
++-----------------------+  +-----------------------+  +-----------------------+
+
+Buttons: normal, focus, danger focus, disabled
+  [ Cancel ]  [ Confirm ]  [ Quit ]  [ Locked ]
+
+Tabs
+  1 Execution  2 Logging  3 Display
+
+Modal / confirm
++- > Rerun failed -------------------+  +-----------------+
+| 2 failed target(s) will run again. |  |   Quit runny?   |
+| command pnpm test                  |  | [ Yes ]  [ No ] |
+|                                    |  +-----------------+
+| [ y Confirm ]  [ n Cancel ]        |
++------------------------------------+
+
+Toast / notification
++-----------------------+  +---------------------+  +-------------------+
+| + Copied to clipboard |  | > Copy request sent |  | ! Nothing to copy |
++-----------------------+  +---------------------+  +-------------------+
+
+Spinner / progress
+  spinner | / - \
+  progress ==========-------------- 3/7
+
+Empty state
++- Tasks ----------------------------------------------------------------------+
+| No target directories found                                                  |
+|   runny executes inside child directories of current cwd                     |
+|   create directories or run from a project root                              |
++------------------------------------------------------------------------------+
+
+Error message
+  x command is empty; press : to edit
+  ! 2 targets cancelled
+  + run finished
+  - zoom enabled
+
+Help bar
+ [:] Command  [space] Select  [tab] Output  [?] Help  [q] Quit
+ SELECT  [y] Copy  [esc] Clear  [pgup/pgdn] Scroll  [?] Help
+  up/down | j/k move    enter run selected    esc close
