@@ -28,6 +28,23 @@ func (th *Theme) Truncate(value string, width int) string {
 	return ansi.Truncate(value, width, tail)
 }
 
+// TruncateStart shortens value to at most width cells by dropping its start,
+// which keeps the end of a path readable. The theme ellipsis marks the cut.
+func (th *Theme) TruncateStart(value string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	valueWidth := ansi.StringWidth(value)
+	if valueWidth <= width {
+		return value
+	}
+	head := th.Sym.Ellipsis
+	if ansi.StringWidth(head) >= width {
+		head = ""
+	}
+	return ansi.TruncateLeft(value, valueWidth-width+ansi.StringWidth(head), head)
+}
+
 // Fit truncates value to width cells and pads it on the right, so the result
 // is exactly width cells wide.
 func (th *Theme) Fit(value string, width int) string {

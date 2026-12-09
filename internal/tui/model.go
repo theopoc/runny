@@ -547,7 +547,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.PalettePos = 0
 	case matchesKey(keyName, defaultKeys.Options), matchesKey(keyName, defaultKeys.OptionsView):
 		m.showOptionsView()
-	case matchesKey(keyName, defaultKeys.HistoryView):
+	case matchesKey(keyName, defaultKeys.HistoryView), matchesKey(keyName, defaultKeys.History):
 		m.showHistoryView()
 	case matchesKey(keyName, defaultKeys.NextPane):
 		m.cycleFocus(1)
@@ -555,12 +555,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cycleFocus(-1)
 	case matchesKey(keyName, defaultKeys.Filter):
 		m.openFilterEditor()
-	case matchesKey(keyName, defaultKeys.History):
-		if m.ShowHistory {
-			m.ShowHistory = false
-		} else {
-			m.openHistory()
-		}
 	case matchesKey(keyName, defaultKeys.Zoom):
 		m.Zoom = !m.Zoom
 		if m.Zoom {
@@ -687,12 +681,15 @@ func (m Model) handleCommandKey(keyName string, key tea.KeyPressMsg) (tea.Model,
 	case "esc":
 		m.cancelCommandOverlay()
 	case "tab":
-		// Tab completes from history; with nothing to complete it moves on.
-		if !m.acceptCommandCompletion() {
+		// Tab completes from history. With nothing to complete it stays in
+		// the editor: moving focus would leave the editor open without it.
+		if !m.acceptCommandCompletion() && !m.ShowCommand {
 			m.cycleFocus(1)
 		}
 	case "shift+tab":
-		m.cycleFocus(-1)
+		if !m.ShowCommand {
+			m.cycleFocus(-1)
+		}
 	case "up":
 		m.previousCommandHistory()
 	case "down":
@@ -1005,8 +1002,7 @@ func (m Model) executePaletteCommand(command string) (tea.Model, tea.Cmd) {
 		m.Focus = FocusLogs
 		m.Notice = "focused output"
 	case "history":
-		m.openHistory()
-		m.Notice = "opened history"
+		m.showHistoryView()
 	case "clear-filter":
 		m.clearTargetFilters()
 	default:
@@ -1138,7 +1134,7 @@ func (m Model) handleHistoryKey(keyName string, key tea.KeyPressMsg) (tea.Model,
 	switch keyName {
 	case "1":
 		m.showRunView()
-	case "3":
+	case "3", "O":
 		m.showOptionsView()
 	case "esc":
 		if m.HistoryDepth == historyDepthLogs {

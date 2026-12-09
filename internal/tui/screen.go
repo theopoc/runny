@@ -58,16 +58,18 @@ func (m *Model) showRunView() {
 	m.ShowOptions = false
 }
 
+// showHistoryView and showOptionsView show messages in their own chrome:
+// both start without one left by another view.
 func (m *Model) showHistoryView() {
 	m.ShowOptions = false
+	m.Notice, m.RunError = "", ""
 	m.openHistory()
 }
 
 func (m *Model) showOptionsView() {
 	m.ShowHistory = false
 	m.ShowOptions = true
-	// The settings card shows notices: start without one from another view.
-	m.Notice = ""
+	m.Notice, m.RunError = "", ""
 	m.normalizeOptionsSelection()
 }
 
@@ -152,7 +154,7 @@ func (m Model) renderHeader(width int) string {
 	if width >= theme.BreakCompact {
 		right += theme.Gap(theme.Space1) + th.Text.Muted.Render("help")
 		if m.dir != "" {
-			right = th.Text.Subtle.Render(th.Truncate(m.dir, width/3)) + theme.Gap(theme.Space2) + right
+			right = th.Text.Subtle.Render(th.TruncateStart(m.dir, width/3)) + theme.Gap(theme.Space2) + right
 		}
 	}
 	return th.Header(theme.Header{App: "runny", Tabs: headerTabs, Active: int(m.activeView()), Right: right, Width: width})
@@ -239,7 +241,15 @@ func (m Model) renderCommandEditor(lead string, width int) []string {
 	if len(rows) == 0 {
 		rows = []string{""}
 	}
+	// The suggestion list covers the counters row, so the editor reports its
+	// own messages.
 	hint := th.Text.Accent.Render("editing command")
+	switch {
+	case m.RunError != "" && strings.TrimSpace(m.Command) == "":
+		hint = th.ErrorMessage(m.RunError)
+	case m.Notice != "":
+		hint = th.Message(theme.ToneInfo, m.Notice)
+	}
 	if hiddenAbove || hiddenBelow {
 		hint = th.Text.Subtle.Render(th.Sym.Scroll(hiddenAbove, hiddenBelow))
 	}
@@ -371,8 +381,10 @@ func (m Model) overlayCommandSuggestions(lines []string, width, height int) []st
 	contentWidth := boxWidth - theme.PanelChromeWidth
 	completion := m.commandCompletion()
 	rows := make([]string, 0, len(matches))
-	for i, command := range matches {
-		current := command == completion || (completion == "" && i == 0)
+	for _, command := range matches {
+		// The current row is what tab completes to, or the command already
+		// in the editor: enter never runs another row.
+		current := command == completion || (completion == "" && command == m.Command)
 		status := ""
 		if count, latest, ok := m.commandRunStats(command); ok {
 			status = th.Text.Muted.Render(theme.PadLeft(runCountLabel(count), suggestionRunsWidth)) + theme.Gap(theme.Space2) +

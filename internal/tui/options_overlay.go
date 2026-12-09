@@ -48,7 +48,7 @@ func (m Model) handleOptionsKey(keyName string) (tea.Model, tea.Cmd) {
 	switch keyName {
 	case "esc", "q", "O", "1":
 		m.showRunView()
-	case "2":
+	case "2", "H":
 		m.showHistoryView()
 	case "up", "k":
 		m.moveOptionsSelection(-1)

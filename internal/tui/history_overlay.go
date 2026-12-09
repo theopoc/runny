@@ -391,9 +391,12 @@ func (m Model) historyTabRow(width int) string {
 			right += th.Text.Cursor.Render(" ")
 		}
 	}
-	// The History view has no status line: its errors show here.
-	if m.RunError != "" {
+	// The History view has no status line: its messages show here.
+	switch {
+	case m.RunError != "":
 		right = th.ErrorMessage(m.RunError)
+	case m.Notice != "":
+		right = th.Message(theme.ToneInfo, m.Notice)
 	}
 	return th.Between(left, right+theme.Gap(theme.Space1), width)
 }

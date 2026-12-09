@@ -204,3 +204,84 @@ func TestFooterKeepsLabelsAtMinimumWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestTabStaysInCommandEditorWithoutCompletion(t *testing.T) {
+	model := NewModel(Options{Command: "echo", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	model.History = []string{"pnpm test"}
+	model.openCommandOverlay()
+
+	for _, key := range []string{"tab", "shift+tab"} {
+		model, _ = updateKey(model, key)
+		if model.Focus != FocusCommand || !model.ShowCommand {
+			t.Fatalf("%s without a completion: focus = %v, editor open = %t, want the editor to keep focus", key, model.Focus, model.ShowCommand)
+		}
+	}
+}
+
+func TestSuggestionsMarkOnlyTheRowTabOrEnterUses(t *testing.T) {
+	th := ansi16Theme()
+	const width, height = 80, 24
+	suggestionRow := func(model Model) string {
+		lines := make([]string, height)
+		for i := range lines {
+			lines[i] = theme.Gap(width)
+		}
+		for _, line := range model.overlayCommandSuggestions(lines, width, height) {
+			if plain := stripANSI(line); strings.Contains(plain, "pnpm test") {
+				return plain
+			}
+		}
+		t.Fatal("suggestion row not rendered")
+		return ""
+	}
+	model := NewModel(Options{Theme: th, Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	model.History = []string{"pnpm test"}
+	model.openCommandOverlay()
+
+	model.Command = "test"
+	model.moveCommandCursorToEnd()
+	if row := suggestionRow(model); strings.Contains(row, th.Sym.Cursor) {
+		t.Fatalf("enter runs the typed text, so no row is current:\n%s", row)
+	}
+
+	model.Command = "pnpm"
+	model.moveCommandCursorToEnd()
+	if row := suggestionRow(model); !strings.Contains(row, th.Sym.Cursor) {
+		t.Fatalf("the row tab completes to should be current:\n%s", row)
+	}
+}
+
+func TestViewsStartWithoutMessagesFromAnotherView(t *testing.T) {
+	for name, show := range map[string]func(*Model){
+		"history": (*Model).showHistoryView,
+		"options": (*Model).showOptionsView,
+	} {
+		model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+		model.RunError = "command is empty"
+		model.Notice = "zoom enabled"
+		show(&model)
+		if model.RunError != "" || model.Notice != "" {
+			t.Fatalf("%s view opened with error %q and notice %q", name, model.RunError, model.Notice)
+		}
+	}
+}
+
+func TestHistoryViewShowsRerunNotice(t *testing.T) {
+	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	model.showHistoryView()
+	model, _ = updateKey(model, "R")
+	if model.Notice == "" {
+		t.Fatal("R without a run to rerun should explain why")
+	}
+	if view := stripANSI(historyView(model, 120, 30)); !strings.Contains(view, model.Notice) {
+		t.Fatalf("History view should show %q:\n%s", model.Notice, view)
+	}
+}
+
+func TestHeaderKeepsTheEndOfTheDirectory(t *testing.T) {
+	model := NewModel(Options{Command: "test", Dir: "/srv/checkouts/customers/acme/platform/services/billing-api"})
+	header := stripANSI(model.renderHeader(100))
+	if !strings.Contains(header, "billing-api") {
+		t.Fatalf("header should keep the project folder:\n%s", header)
+	}
+}

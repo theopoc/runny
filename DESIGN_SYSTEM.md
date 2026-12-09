@@ -319,6 +319,7 @@ truncated.
 
 ```go
 th.Truncate(s, width)   // ends with … when cut
+th.TruncateStart(s, width) // starts with … when cut; keeps the end of a path
 th.Fit(s, width)        // truncate and pad right
 th.FitLeft(s, width)    // truncate and pad left
 th.Between(l, r, width) // left and right at both ends

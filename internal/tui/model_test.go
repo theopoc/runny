@@ -4382,7 +4382,8 @@ func TestModelRunErrorsGuideNextAction(t *testing.T) {
 	if model.Focus != FocusCommand || !model.ShowCommand {
 		t.Fatalf("focus/overlay = %v/%t, want command overlay after empty run", model.Focus, model.ShowCommand)
 	}
-	if rendered := commandBarView(model, 100); !strings.Contains(stripANSI(rendered), "editing command") || model.commandCursor != 0 || strings.Contains(stripANSI(rendered), "<type command") {
+	// The suggestion list covers the counters row: the editor shows the error.
+	if rendered := commandBarView(model, 100); !strings.Contains(stripANSI(rendered), "command is empty") || model.commandCursor != 0 || strings.Contains(stripANSI(rendered), "<type command") {
 		t.Fatalf("empty run should open initialized command overlay:\n%s", stripANSI(rendered))
 	}
 

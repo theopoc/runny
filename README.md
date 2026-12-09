@@ -185,7 +185,7 @@ Truecolor, 256-color and 16-color terminals are detected automatically. Run `run
 | `f` | Filter Targets with failed status; press again to clear the status filter |
 | `r` | Filter Targets with running status; press again to clear the status filter |
 | `o` | Filter Targets with successful (`ok`) status; press again to clear the status filter |
-| `:` | Edit the command in the command bar; `tab` completes from history, `up`/`down` picks a suggestion |
+| `:` | Edit the command in the command bar; `tab` completes from history, `up`/`down` walks the command history |
 | `1`, `2`, `3` | Switch to the Run, History, or Options view |
 | `3`, `O` | Open session options; `up`/`down` selects, `space`/`enter` toggles, `+`/`-` adjusts workers, `a` resets workers to auto, `esc` returns to Run |
 | `ctrl+p` | Open command palette |
