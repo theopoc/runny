@@ -1816,19 +1816,27 @@ func (m Model) renderDashboard(width int) string {
 	case m.Notice != "":
 		message = m.th.Message(theme.ToneInfo, m.Notice)
 	}
-	// Counters drop their labels when the bar also has to carry a message.
-	compact := m.compactMode(width) && (message != "" || duration != "")
-	left := m.th.Join(
-		m.statusMetric(core.StatusRunning, stats[core.StatusRunning], compact),
-		m.statusMetric(core.StatusQueued, stats[core.StatusQueued], compact),
-		m.statusMetric(core.StatusSucceeded, stats[core.StatusSucceeded], compact),
-		m.statusMetric(core.StatusFailed, stats[core.StatusFailed], compact),
-		duration,
-		message,
-	)
+	counters := func(compact bool) string {
+		return m.th.Join(
+			m.statusMetric(core.StatusRunning, stats[core.StatusRunning], compact),
+			m.statusMetric(core.StatusQueued, stats[core.StatusQueued], compact),
+			m.statusMetric(core.StatusSucceeded, stats[core.StatusSucceeded], compact),
+			m.statusMetric(core.StatusFailed, stats[core.StatusFailed], compact),
+			duration,
+			message,
+		)
+	}
 	right := m.th.Text.Muted.Render("follow:" + ternary(m.LogFollow, "on", "off"))
-	if theme.Space1+theme.Width(left)+theme.Space2+theme.Width(right) > width && message != "" {
-		// The message matters more than the follow indicator.
+	fits := func(left string) bool {
+		return theme.Space1+theme.Width(left)+theme.Space2+theme.Width(right) <= width
+	}
+	// When the bar is too narrow, counters drop their labels first, then the
+	// follow indicator gives way to the message.
+	left := counters(false)
+	if !fits(left) {
+		left = counters(true)
+	}
+	if !fits(left) && message != "" {
 		return m.th.Bar(left, "", width)
 	}
 	return m.th.Bar(left, right, width)
@@ -2332,9 +2340,13 @@ func (m Model) renderFooter(width int) string {
 				[]string{"left/right edit", "up/down hist", "esc", "? help"})
 		case FocusLogs:
 			if m.outputSelection.active() {
-				hints = []string{"SELECT", "y copy", "esc clear", "pgup/pgdn scroll", "tab tasks", "? help"}
+				hints = fittingHints(width,
+					[]string{"SELECT", "y copy", "esc clear", "pgup/pgdn scroll", "tab tasks", "? help"},
+					[]string{"SELECT", "y copy", "esc clear", "tab tasks", "? help"})
 			} else {
-				hints = []string{"y copy all", "pgup/pgdn scroll", "f follow", "tab tasks", "? help", "q quit"}
+				hints = fittingHints(width,
+					[]string{"y copy all", "pgup/pgdn scroll", "f follow", "tab tasks", "? help", "q quit"},
+					[]string{"y copy", "f follow", "tab tasks", "? help", "q quit"})
 			}
 		default:
 			full := []string{": command", "space select", "f/r/o status", "O options", "x cancel", "tab output", "? help", "q quit"}
@@ -2343,15 +2355,31 @@ func (m Model) renderFooter(width int) string {
 			if m.hasActiveTargetFilter() {
 				full[2], compact[2], narrow[1] = "esc clear filter", "esc clear", "esc clear"
 			}
+			minimal := []string{"space sel", "tab out", "? help", "q quit"}
 			if !m.hasActiveRuns() && m.failedCount() > 0 {
 				full = append([]string{"R failed"}, full...)
 				compact = append([]string{"R failed"}, compact...)
 				narrow = append([]string{"R failed"}, narrow...)
+				minimal = append([]string{"R failed"}, minimal...)
 			}
-			hints = fittingHints(width, full, compact, narrow)
+			hints = fittingHints(width, full, compact, narrow, minimal)
 		}
 	}
-	return m.th.HelpBar(footerHints(hints), width)
+	return m.th.HelpBar(footerHints(trimHints(hints, width)), width)
+}
+
+// trimHints drops hints until the help bar fits width without truncating a
+// label. Hint lists start with the main actions and end with the way out and
+// help, so hints go from the middle: the last two always stay. The keymap
+// (?) lists whatever was dropped.
+func trimHints(hints []string, width int) []string {
+	const keptTail = 2
+	trimmed := append([]string(nil), hints...)
+	for len(trimmed) > keptTail+1 && theme.HelpBarWidth(footerHints(trimmed)) > width {
+		drop := len(trimmed) - keptTail - 1
+		trimmed = append(trimmed[:drop], trimmed[drop+1:]...)
+	}
+	return trimmed
 }
 
 // fittingHints returns the first variant whose help bar fits width without

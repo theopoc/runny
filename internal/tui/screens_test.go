@@ -192,3 +192,15 @@ func TestOverlaysPaintNoBackgroundOutsideSelections(t *testing.T) {
 		}
 	}
 }
+
+// TestFooterKeepsLabelsAtMinimumWidth checks that the narrowest supported
+// terminal still shows whole labels for the essential shortcuts.
+func TestFooterKeepsLabelsAtMinimumWidth(t *testing.T) {
+	for name, build := range screenFixtures(theme.Default()) {
+		model, _ := updateWindowSize(build(), theme.MinWidth, theme.MinHeight)
+		footer := stripANSI(model.renderFooter(theme.MinWidth))
+		if strings.Contains(footer, model.th.Sym.Ellipsis) {
+			t.Errorf("%s footer truncates labels at %d columns: %q", name, theme.MinWidth, footer)
+		}
+	}
+}
