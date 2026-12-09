@@ -133,6 +133,8 @@ add selectable rows or change Target actions.
 | `--fail-fast` | `-f` | Cancel queued work after first failure |
 | `--save-logs` | `-L` | Persist logs under `.runny/runs/` |
 | `--disable-logging` | `-N` | Disable log capture |
+| `--theme MODE` | | Color palette: `auto` (default, follows the terminal background), `dark`, or `light` |
+| `--showcase` | | Print every TUI component and state, then exit |
 | `--version` | `-v` | Print version |
 
 `--include` and `--exclude` are mutually exclusive. `--serial` and `--workers` are mutually exclusive. `--disable-logging` and `--save-logs` are mutually exclusive.
@@ -156,9 +158,22 @@ workers: 4
 fail_fast: false
 save_logs: false
 disable_logging: false
+theme: auto
 exclude:
   - node_modules
 ```
+
+## Appearance
+
+The TUI keeps your terminal background and adapts to what the terminal supports.
+
+| Setting | Effect |
+| --- | --- |
+| `--theme auto\|dark\|light`, `theme:` in config | Palette. `auto` asks the terminal for its background color. |
+| `NO_COLOR` set to any value | Monochrome: bold, underline and reverse video only. |
+| `RUNNY_ASCII=1` | ASCII glyphs and borders. Also selected for `TERM=linux` and non-UTF-8 locales. |
+
+Truecolor, 256-color and 16-color terminals are detected automatically. Run `runny --showcase` to preview the components in your terminal. [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) documents the tokens and components.
 
 ## Shortcuts
 

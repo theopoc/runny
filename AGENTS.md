@@ -53,6 +53,8 @@ For documentation-only or nonvisual changes, screenshots are optional unless the
 
 Render all TUI chrome, panel contents, focused labels, command text, status messages, overlays, and footer hints with foreground-only ANSI styling on the terminal's inherited default background. Communicate focus with border color, foreground accents, and bold text. Reserve explicit backgrounds or reverse video for cursor cells and genuine row or text selections. Keep a rendered-ANSI regression test that rejects background-color SGR sequences on every non-selection path, then inspect normal and narrow layouts in Ghostty; any opaque rectangle behind ordinary text is a release-blocking visual regression.
 
+Build every screen from `internal/tui/theme`: tokens, symbols and components are documented in `DESIGN_SYSTEM.md` and previewed by `runny --showcase`. Keep `lipgloss.NewStyle`, escape sequences, hex colors and status glyphs out of `internal/tui` screens; add a token or component to the theme when one is missing. Refresh snapshots with `go test ./internal/tui/theme -update` and `UPDATE_GOLDEN=1 go test ./internal/tui`.
+
 ## Commit & Pull Request Guidelines
 
 History uses Conventional Commits with scoped subjects, such as `fix(tui): adjust running status colors`, `feat(tui): emphasize focused panel border`, and `docs(skills): update tui design guidance`.
