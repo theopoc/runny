@@ -4,16 +4,19 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/theopoc/runny/internal/core"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
+
+// changeUnknown marks a successful run whose change summary is unavailable.
+const changeUnknown = "?"
 
 func changeText(summary core.ChangeSummary, status core.Status) string {
 	if status != core.StatusSucceeded {
 		return ""
 	}
 	if !summary.Known || summary.Phase != "plan" && summary.Phase != "apply" {
-		return "—"
+		return changeUnknown
 	}
 	phase := "P"
 	if summary.Phase == "apply" {
@@ -22,38 +25,31 @@ func changeText(summary core.ChangeSummary, status core.Status) string {
 	return fmt.Sprintf("%s +%d ~%d -%d", phase, summary.Add, summary.Change, summary.Destroy)
 }
 
-func styleChanges(text string) string {
+// styleChanges colors a change summary: additions, changes and deletions each
+// take their semantic tone; the phase letter and unknown marker are muted.
+func (m Model) styleChanges(text string) string {
+	if text == changeUnknown {
+		return m.th.Text.Muted.Render(m.th.Sym.Dash)
+	}
 	parts := strings.Fields(text)
 	for i, part := range parts {
 		switch part[0] {
 		case '+':
-			parts[i] = metricSuccessStyle.Render(part)
+			parts[i] = m.th.Tone(theme.ToneSuccess, true).Render(part)
 		case '~':
-			parts[i] = metricRunningStyle.Render(part)
+			parts[i] = m.th.Tone(theme.ToneWarning, true).Render(part)
 		case '-':
-			parts[i] = metricFailedStyle.Render(part)
+			parts[i] = m.th.Tone(theme.ToneError, true).Render(part)
 		default:
-			parts[i] = subtleStyle.Render(part)
+			parts[i] = m.th.Text.Muted.Render(part)
 		}
 	}
 	return strings.Join(parts, " ")
 }
 
-func compactStatus(status core.Status) string {
-	switch status {
-	case core.StatusSucceeded:
-		return "✓"
-	case core.StatusFailed:
-		return "×"
-	case core.StatusCancelled:
-		return "!"
-	case core.StatusRunning:
-		return "●"
-	case core.StatusQueued:
-		return "◌"
-	default:
-		return "·"
-	}
+// compactStatus is the one-cell form of a status for narrow tables.
+func (m Model) compactStatus(status core.Status) string {
+	return m.renderStatus(status, m.statusView(status).symbol)
 }
 
 func (m Model) hasChanges() bool {
@@ -66,7 +62,7 @@ func (m Model) hasChanges() bool {
 }
 
 func (m Model) changeWidth() int {
-	width := 10
+	width := changesMinColumnWidth
 	for id, c := range m.Changes {
 		width = max(width, len(changeText(c, m.Status[id])))
 	}
@@ -78,21 +74,30 @@ type changeColumns struct {
 	continued                   bool
 }
 
+// Change table layout: the directory column keeps at least
+// changesMinDirectoryWidth cells; below changesWrapWidth the change counters
+// move to their own line.
+const (
+	changesMinColumnWidth    = 10
+	changesMinDirectoryWidth = 14
+	changesWrapWidth         = 10
+)
+
 func changesLayout(width, changesWidth int) changeColumns {
 	c := changeColumns{status: targetStatusWidth, time: targetTimeWidth, changes: changesWidth}
-	c.left = width - c.status - c.time - c.changes - 5
-	if c.left < 14 {
+	c.left = width - c.status - c.time - c.changes - (2*theme.Space2 + theme.Space1)
+	if c.left < changesMinDirectoryWidth {
 		c.time = 0
-		c.left = width - c.status - c.changes - 4
+		c.left = width - c.status - c.changes - 2*theme.Space2
 	}
-	if c.left < 14 {
+	if c.left < changesMinDirectoryWidth {
 		c.status = 1
-		c.left = width - c.status - c.changes - 4
+		c.left = width - c.status - c.changes - 2*theme.Space2
 	}
-	if c.left < 10 {
+	if c.left < changesWrapWidth {
 		c.continued = true
 		c.status, c.time = targetStatusWidth, 0
-		c.left = max(1, width-c.status-2)
+		c.left = max(1, width-c.status-theme.Space2)
 	}
 	return c
 }
@@ -100,18 +105,19 @@ func changesLayout(width, changesWidth int) changeColumns {
 // Continuations contain counters only; they do not introduce selectable units.
 func wrappedChanges(text string, width int) []string {
 	var rows []string
-	line := "  "
+	indent := theme.Gap(theme.Space2)
+	line := indent
 	for _, token := range strings.Fields(text) {
-		if len(line) > 2 && lipgloss.Width(line)+1+len(token) > width {
+		if len(line) > len(indent) && theme.Width(line)+1+len(token) > width {
 			rows = append(rows, line)
-			line = "  "
+			line = indent
 		}
-		if len(line) > 2 {
+		if len(line) > len(indent) {
 			line += " "
 		}
 		line += token
 	}
-	if len(line) > 2 {
+	if len(line) > len(indent) {
 		rows = append(rows, line)
 	}
 	return rows
@@ -129,73 +135,59 @@ func (m Model) changeRowHeight(width int) int {
 }
 
 func (m Model) directoryContentWidth() int {
-	width := max(60, m.Width)
+	width := max(theme.MinWidth, m.Width)
 	_, left, _ := m.panelDimensions(width, m.Height)
 	if m.Zoom || m.compactMode(width) {
 		left = m.singlePanelWidth(width)
 	}
-	return max(1, left-4)
+	return max(1, left-theme.PanelChromeWidth)
 }
 
 func (m Model) changeTaskHeader(width int) string {
 	c := changesLayout(width, m.changeWidth())
+	gap := theme.Gap(theme.Space2)
 	if c.continued {
-		return padRightVisible(truncateVisible("DIRECTORY / CHANGES", c.left), c.left) + "  " + padRightVisible("STATUS", c.status)
+		return m.th.Fit("DIRECTORY / CHANGES", c.left) + gap + theme.PadRight("STATUS", c.status)
 	}
-	line := padRightVisible(truncateVisible("DIRECTORY", c.left), c.left) + "  "
+	line := m.th.Fit("DIRECTORY", c.left) + gap
 	status := "STATUS"
 	if c.status == 1 {
 		status = "S"
 	}
-	line += padRightVisible(status, c.status)
+	line += theme.PadRight(status, c.status)
 	if c.time > 0 {
-		line += " " + padLeftVisible("TIME", c.time)
+		line += theme.Gap(theme.Space1) + theme.PadLeft("TIME", c.time)
 	}
-	return line + "  " + padLeftVisible("CHANGES", c.changes)
+	return line + gap + theme.PadLeft("CHANGES", c.changes)
 }
 
-func (m Model) renderChangeTargetRow(left string, target core.Target, status core.Status, active, partial bool, width int) string {
+func (m Model) renderChangeTargetRow(left string, target core.Target, status core.Status, active bool, width int) string {
 	c := changesLayout(width, m.changeWidth())
-	left = padRightVisible(truncateVisible(left, c.left), c.left)
-	if active {
-		left = rowActiveStyle.Render(left + "  ")
-	} else {
-		left += "  "
-	}
+	gap := theme.Gap(theme.Space2)
 	statusText := m.renderRowStatus(status)
 	if c.status == 1 {
-		statusText = compactStatus(status)
-		if style, ok := statusStyles[status]; ok {
-			statusText = style.Render(statusText)
-		}
+		statusText = m.compactStatus(status)
 	}
-	line := left + statusText
+	line := statusText
 	text := changeText(m.Changes[target.ID], status)
 	if c.time > 0 {
-		line += " " + m.renderRowTime(target.ID, status)
+		line += theme.Gap(theme.Space1) + m.renderRowTime(target.ID, status)
 	}
 	if !c.continued {
-		line += "  " + padLeftVisible(styleChanges(text), c.changes)
+		line += gap + theme.PadLeft(m.styleChanges(text), c.changes)
+	}
+	if active {
+		line = m.th.SplitRow(left, c.left+theme.Space2, line)
+	} else {
+		line = m.th.Fit(left, c.left) + gap + line
 	}
 	rows := []string{line}
 	if c.continued {
 		for _, row := range wrappedChanges(text, width) {
-			rows = append(rows, "  "+styleChanges(strings.TrimSpace(row)))
+			rows = append(rows, theme.Indent(m.styleChanges(strings.TrimSpace(row))))
 		}
 		for len(rows) < m.changeRowHeight(width) {
 			rows = append(rows, "")
-		}
-	}
-	if !active {
-		for i, row := range rows {
-			switch {
-			case target.Selected:
-				rows[i] = rowSelectedStyle.Render(padRightVisible(row, width))
-			case partial:
-				rows[i] = rowPartialStyle.Render(padRightVisible(row, width))
-			case status == core.StatusRunning:
-				rows[i] = rowRunningStyle.Render(padRightVisible(row, width))
-			}
 		}
 	}
 	return strings.Join(rows, "\n")

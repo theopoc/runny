@@ -11,6 +11,10 @@ import (
 	"github.com/theopoc/runny/internal/core"
 	"github.com/theopoc/runny/internal/discovery"
 	"github.com/theopoc/runny/internal/tui"
+	"github.com/theopoc/runny/internal/tui/theme"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
 )
 
 var Version = "dev"
@@ -72,6 +76,14 @@ func Run(opts Options) int {
 	if parsed.Command != "" {
 		cfg.Command = parsed.Command
 	}
+	th, detectBackground := resolveTheme(cfg.Theme, opts.Stdout)
+	if parsed.Showcase {
+		if file, ok := opts.Stdout.(*os.File); ok && detectBackground && term.IsTerminal(file.Fd()) && !lipgloss.HasDarkBackground(os.Stdin, file) {
+			th = theme.New(theme.Options{Mode: theme.Light, Profile: th.Profile, ASCII: !th.Unicode})
+		}
+		fmt.Fprintln(opts.Stdout, theme.Showcase(th, showcaseWidth(opts.Stdout)))
+		return 0
+	}
 	targets, err := discovery.Discover(opts.WorkDir, resolveDiscoveryOptions(cfg, parsed))
 	if err != nil {
 		fmt.Fprintln(opts.Stderr, err)
@@ -93,6 +105,8 @@ func Run(opts Options) int {
 		CommandHistoryPath: filepath.Join(opts.HomeDir, ".runny", "history.jsonl"),
 		FilterHistoryPath:  filepath.Join(opts.HomeDir, ".runny", "filters.jsonl"),
 		RunHistoryPath:     filepath.Join(opts.WorkDir, ".runny", "history.jsonl"),
+		Theme:              th,
+		DetectBackground:   detectBackground,
 	}); err != nil {
 		fmt.Fprintln(opts.Stderr, err)
 		return 1
@@ -130,7 +144,44 @@ func flagOverrides(parsed cli.Options) config.FlagOverrides {
 		FailFast:       boolPtrIfSet(parsed.FailFast, parsed.FailFastSet),
 		SaveLogs:       boolPtrIfSet(parsed.SaveLogs, parsed.SaveLogsSet),
 		DisableLogging: boolPtrIfSet(parsed.DisableLogging, parsed.DisableLoggingSet),
+		Theme:          strPtrIfSet(parsed.Theme, parsed.ThemeSet),
 	}
+}
+
+// resolveTheme builds the design system for an output. The color profile and
+// glyph set come from the environment (NO_COLOR, TERM, COLORTERM, locale). A
+// "dark" or "light" setting fixes the palette; "auto" starts dark and reports
+// that the terminal background should be queried.
+func resolveTheme(setting string, output io.Writer) (*theme.Theme, bool) {
+	environ := os.Environ()
+	mode, forced, _ := theme.ParseMode(setting)
+	th := theme.New(theme.Options{
+		Mode:    mode,
+		Profile: theme.DetectProfile(output, environ),
+		ASCII:   theme.DetectASCII(environ),
+	})
+	return th, !forced
+}
+
+// showcaseWidth is the terminal width clamped to the range the design system
+// is specified for, or 80 when the output is not a terminal.
+func showcaseWidth(output io.Writer) int {
+	file, ok := output.(*os.File)
+	if !ok {
+		return 80
+	}
+	width, _, err := term.GetSize(file.Fd())
+	if err != nil || width <= 0 {
+		return 80
+	}
+	return min(max(width, theme.MinWidth), 120)
+}
+
+func strPtrIfSet(value string, set bool) *string {
+	if !set {
+		return nil
+	}
+	return &value
 }
 
 func strPtr(v string) *string {
@@ -162,6 +213,8 @@ Flags:
   -f, --fail-fast         cancel queued work after first failure
   -L, --save-logs         persist logs
   -N, --disable-logging   disable log capture
+      --theme MODE        color theme: auto, dark or light, default auto
+      --showcase          print every TUI component and state, then exit
   -v, --version           print version
 `
 }

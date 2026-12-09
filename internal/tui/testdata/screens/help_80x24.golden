@@ -1,0 +1,24 @@
+ runny                                                                       ?
+ ❯ pnpm   Keymap                                                        st off
+━━━━━━━━                                                                ━━━━━━━━
+ ✓ 1 ok   Tasks                                                            ready
+  TARGET    up/down · j/k move           n/N next/prev match            filter
+            g/G first/last               space toggle select tree
+▌ ◆ ▾ ap    a select/unselect all        f/r/o failed/running/ok
+  ◆         left/right · h/l fold/unfold enter run selected
+  ◇   we    del/x cancel selected
+  ◆   wo
+          Global
+            ? keymap                     / filter
+            : run command                ctrl+p palette
+            1/2/3 switch view            tab tasks/output
+            z maximize panel / split     esc close mode
+            q · ctrl+c quit
+
+          Options
+            3/O open                     up/down · j/k choose
+            space/enter toggle           +/- adjust workers
+            a workers auto               esc close
+          … more, resize terminal for full view
+
+  ?  close   esc  close   2  history

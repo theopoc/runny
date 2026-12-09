@@ -1,0 +1,24 @@
+ runny   1 Run  2 History  3 Options                                         ?
+ ❯ pnpm test                           parallel   workers auto   fail-fast off
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✓ 1 ok   ✗ 1 failed   ⊘ 1 cancelled                                       ready
+  TARGETS  3 of 4                                                     / filter
+
+▌ ◆ ▾ api                                           ✓ ok              —
+  ◆     api/cmd                                     ✗ failed          —
+  ◇   web                                                             —
+  ◆   worker          Quit runny?                           led       —
+
+                      Nothing is running.
+
+                                y Quit    n Stay
+
+
+
+
+
+
+
+
+
+  y  quit   n  stay   tab  switch   enter  choose   esc  stay

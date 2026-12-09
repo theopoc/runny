@@ -133,6 +133,8 @@ add selectable rows or change Target actions.
 | `--fail-fast` | `-f` | Cancel queued work after first failure |
 | `--save-logs` | `-L` | Persist logs under `.runny/runs/` |
 | `--disable-logging` | `-N` | Disable log capture |
+| `--theme MODE` | | Color palette: `auto` (default, follows the terminal background), `dark`, or `light` |
+| `--showcase` | | Print every TUI component and state, then exit |
 | `--version` | `-v` | Print version |
 
 `--include` and `--exclude` are mutually exclusive. `--serial` and `--workers` are mutually exclusive. `--disable-logging` and `--save-logs` are mutually exclusive.
@@ -156,9 +158,22 @@ workers: 4
 fail_fast: false
 save_logs: false
 disable_logging: false
+theme: auto
 exclude:
   - node_modules
 ```
+
+## Appearance
+
+The TUI keeps your terminal background and adapts to what the terminal supports. With 256 colors or more, panels, pills and shortcut keys sit on flat tinted surfaces; with 16 colors or `NO_COLOR`, the same layout uses borders and brackets.
+
+| Setting | Effect |
+| --- | --- |
+| `--theme auto\|dark\|light`, `theme:` in config | Palette. `auto` asks the terminal for its background color. |
+| `NO_COLOR` set to any value | Monochrome: bold, underline and reverse video only. |
+| `RUNNY_ASCII=1` | ASCII glyphs and borders. Also selected for `TERM=linux` and non-UTF-8 locales. |
+
+Truecolor, 256-color and 16-color terminals are detected automatically. Run `runny --showcase` to preview the components in your terminal. [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) documents the tokens and components.
 
 ## Shortcuts
 
@@ -170,8 +185,9 @@ exclude:
 | `f` | Filter Targets with failed status; press again to clear the status filter |
 | `r` | Filter Targets with running status; press again to clear the status filter |
 | `o` | Filter Targets with successful (`ok`) status; press again to clear the status filter |
-| `:` | Open command overlay |
-| `O` | Open session options; `left`/`right` changes category, `up`/`down` selects, `space`/`enter` toggles, `+`/`-` adjusts workers, `a` resets workers to auto, `esc` closes |
+| `:` | Edit the command in the command bar; `tab` completes from history, `up`/`down` walks the command history |
+| `1`, `2`, `3` | Switch to the Run, History, or Options view |
+| `3`, `O` | Open session options; `up`/`down` selects, `space`/`enter` toggles, `+`/`-` adjusts workers, `a` resets workers to auto, `esc` returns to Run |
 | `ctrl+p` | Open command palette |
 | `enter` | Run or confirm |
 | `tab` | Change focus |
@@ -183,7 +199,7 @@ exclude:
 | `right`, `l` | Unfold focused directory |
 | `left`, `h` | Fold focused directory |
 | `esc` | Clear active Target filter and return to Tasks |
-| `H` | Show command/run history |
+| `2`, `H` | Show command/run history |
 | `?` | Show shortcuts |
 | `del`, `x` | Cancel selected running or queued runs, or focused run; multiple selected active runs require confirmation |
 | `q` | Confirm quit with Yes/No |
@@ -226,7 +242,7 @@ with `‹`/`›` markers.
 
 Palette commands include `run`, `options`, `workers N|auto`, `serial`, `parallel`, `failed`, `rerun-failed`, `cancel`, `cancel-all`, `logs`, `history`, and `clear-filter`.
 
-Session options include serial execution, worker count, fail-fast behavior, output capture, persisted logs, and output following. Execution and logging options stay locked while runs are active; view options remain mutable. Changes apply to current session and do not rewrite configuration files.
+Session options include serial execution, worker count, fail-fast behavior, output capture, persisted logs, output following, and pane maximizing. Execution and logging options stay locked while runs are active; view options remain mutable. Changes apply to current session and do not rewrite configuration files.
 
 ## Development
 

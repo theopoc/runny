@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/theopoc/runny/internal/core"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 func TestOptionsScreenOpensNavigatesTogglesAndCloses(t *testing.T) {
@@ -31,7 +32,7 @@ func TestOptionsScreenOpensNavigatesTogglesAndCloses(t *testing.T) {
 	}
 }
 
-func TestOptionsScreenNavigationCategoriesBoundsAndEscape(t *testing.T) {
+func TestOptionsViewNavigationBoundsAndEscape(t *testing.T) {
 	model := NewModel(Options{})
 	model.ShowOptions = true
 	model, _ = updateSpecialKey(model, tea.KeyUp)
@@ -41,24 +42,41 @@ func TestOptionsScreenNavigationCategoriesBoundsAndEscape(t *testing.T) {
 	for range len(sessionOptions) + 2 {
 		model, _ = updateSpecialKey(model, tea.KeyDown)
 	}
-	if model.OptionsPos != int(optionFailFast) {
+	if model.OptionsPos != int(optionMaximize) {
 		t.Fatalf("down past last option moved to %d", model.OptionsPos)
 	}
-	model, _ = updateSpecialKey(model, tea.KeyRight)
-	if model.OptionsTab != 1 || model.OptionsPos != int(optionCaptureOutput) {
-		t.Fatalf("right category = tab %d pos %d", model.OptionsTab, model.OptionsPos)
-	}
-	model, _ = updateKey(model, "3")
-	if model.OptionsTab != 2 || model.OptionsPos != int(optionFollowOutput) {
-		t.Fatalf("number category = tab %d pos %d", model.OptionsTab, model.OptionsPos)
-	}
-	model, _ = updateSpecialKey(model, tea.KeyLeft)
-	if model.OptionsTab != 1 || model.OptionsPos != int(optionCaptureOutput) {
-		t.Fatalf("left category = tab %d pos %d", model.OptionsTab, model.OptionsPos)
+	model, _ = updateSpecialKey(model, ' ')
+	if !model.Zoom {
+		t.Fatal("space on Maximize pane should maximize the focused pane")
 	}
 	model, _ = updateSpecialKey(model, tea.KeyEsc)
 	if model.ShowOptions {
-		t.Fatal("escape should close options overlay")
+		t.Fatal("escape should close the options view")
+	}
+}
+
+func TestViewKeysSwitchBetweenRunHistoryAndOptions(t *testing.T) {
+	model := NewModel(Options{})
+	model, _ = updateKey(model, "3")
+	if model.activeView() != viewOptions {
+		t.Fatalf("3 should open options, view = %v", model.activeView())
+	}
+	model, _ = updateKey(model, "2")
+	if model.activeView() != viewHistory {
+		t.Fatalf("2 should open history from options, view = %v", model.activeView())
+	}
+	model, _ = updateKey(model, "3")
+	if model.activeView() != viewOptions {
+		t.Fatalf("3 should open options from history, view = %v", model.activeView())
+	}
+	model, _ = updateKey(model, "1")
+	if model.activeView() != viewRun {
+		t.Fatalf("1 should return to run, view = %v", model.activeView())
+	}
+	model, _ = updateKey(model, "2")
+	model, _ = updateKey(model, "1")
+	if model.activeView() != viewRun {
+		t.Fatalf("1 should return to run from history, view = %v", model.activeView())
 	}
 }
 
@@ -87,21 +105,28 @@ func TestOptionsOverlayAdjustsWorkersAndReturnsToAuto(t *testing.T) {
 	}
 }
 
-func TestOptionsOverlayVimNavigationMovesTabsAndSelection(t *testing.T) {
+func TestOptionsViewVimNavigationMovesSelection(t *testing.T) {
 	model := NewModel(Options{})
 	model.ShowOptions = true
 
-	model, _ = updateKey(model, "l")
-	if model.OptionsTab != 1 || model.OptionsPos != int(optionCaptureOutput) {
-		t.Fatalf("l selection = tab %d pos %d, want logging/capture", model.OptionsTab, model.OptionsPos)
-	}
 	model, _ = updateKey(model, "j")
-	if model.OptionsTab != 1 || model.OptionsPos != int(optionSaveLogs) {
-		t.Fatalf("j selection = tab %d pos %d, want logging/save logs", model.OptionsTab, model.OptionsPos)
+	model, _ = updateKey(model, "j")
+	model, _ = updateKey(model, "j")
+	if model.OptionsPos != int(optionCaptureOutput) {
+		t.Fatalf("j selection = %d, want capture output across the category", model.OptionsPos)
+	}
+	model, _ = updateKey(model, "k")
+	if model.OptionsPos != int(optionFailFast) {
+		t.Fatalf("k selection = %d, want stop on first failure", model.OptionsPos)
+	}
+	model.OptionsPos = int(optionWorkers)
+	model, _ = updateKey(model, "l")
+	if model.Workers != 1 {
+		t.Fatalf("l on workers = %d, want 1", model.Workers)
 	}
 	model, _ = updateKey(model, "h")
-	if model.OptionsTab != 0 || model.OptionsPos != int(optionSerial) {
-		t.Fatalf("h selection = tab %d pos %d, want execution/serial", model.OptionsTab, model.OptionsPos)
+	if model.Workers != 0 {
+		t.Fatalf("h on workers = %d, want auto", model.Workers)
 	}
 }
 
@@ -116,7 +141,6 @@ func TestPaletteCanOpenOptionsOverlay(t *testing.T) {
 func TestOptionsOverlayLoggingInvariants(t *testing.T) {
 	model := NewModel(Options{SaveLogs: true})
 	model.ShowOptions = true
-	model.OptionsTab = 1
 	model.OptionsPos = int(optionCaptureOutput)
 	model, _ = updateSpecialKey(model, ' ')
 	if !model.DisableLogging || model.SaveLogs {
@@ -147,7 +171,6 @@ func TestOptionsOverlayLocksExecutionButKeepsViewMutableDuringRun(t *testing.T) 
 		t.Fatalf("workers/notice = %d/%q, want locked at 3", model.Workers, model.Notice)
 	}
 
-	model.OptionsTab = 2
 	model.OptionsPos = int(optionFollowOutput)
 	model, _ = updateSpecialKey(model, ' ')
 	if model.LogFollow {
@@ -155,35 +178,31 @@ func TestOptionsOverlayLocksExecutionButKeepsViewMutableDuringRun(t *testing.T) 
 	}
 }
 
-func TestOptionsOverlayRendersCompactResponsiveInheritedBackground(t *testing.T) {
-	model := NewModel(Options{})
-	model.ShowOptions = true
-	for _, width := range []int{60, 100} {
-		rendered := model.renderOptionsOverlay(width, 17)
-		plain := stripANSI(rendered)
-		for _, want := range []string{"Options · session", "Execution", "Logging", "Display", "Serial execution", "Workers", "AUTO", "Stop on first failure", "○ OFF", "Runs targets one by one"} {
-			if !strings.Contains(plain, want) {
-				t.Fatalf("width %d missing %q:\n%s", width, want, plain)
+func TestOptionsViewRendersEverySettingAtEveryWidth(t *testing.T) {
+	for _, th := range []*theme.Theme{theme.Default(), ansi16Theme()} {
+		model := NewModel(Options{Theme: th})
+		model.ShowOptions = true
+		for _, width := range []int{60, 80, 100} {
+			rendered := optionsView(model, width, 24)
+			plain := stripANSI(rendered)
+			for _, want := range []string{
+				"Execution", "Logging", "Display", "Serial execution", "Workers", "auto", "Stop on first failure",
+				"Capture output", "Save logs", "Follow output", "Maximize pane", "○ off", "● on", "Runs targets one by one",
+			} {
+				if !strings.Contains(plain, want) {
+					t.Fatalf("width %d missing %q:\n%s", width, want, plain)
+				}
 			}
-		}
-		for _, unwanted := range []string{"Capture output", "Follow output", "Maximize pane", "[x]", "[ ]"} {
-			if strings.Contains(plain, unwanted) {
-				t.Fatalf("width %d unexpectedly contains %q:\n%s", width, unwanted, plain)
+			for _, line := range strings.Split(rendered, "\n") {
+				if got := theme.Width(line); got != width {
+					t.Fatalf("width %d line is %d cells wide:\n%s", width, got, plain)
+				}
+				if !th.Painted() && containsANSIBackground(line) {
+					t.Fatalf("options view paints a background without painted surfaces: %q", line)
+				}
 			}
-		}
-		if got := maxLineWidth(rendered); got > width {
-			t.Fatalf("width %d rendered as %d:\n%s", width, got, plain)
-		}
-		wantWidth := min(68, max(52, width*2/3))
-		if got := maxLineWidth(rendered); got != wantWidth {
-			t.Fatalf("width %d overlay width = %d, want %d:\n%s", width, got, wantWidth, plain)
-		}
-		if got := len(strings.Split(rendered, "\n")); got != 10 {
-			t.Fatalf("width %d overlay height = %d, want 10:\n%s", width, got, plain)
-		}
-		for _, line := range strings.Split(rendered, "\n") {
-			if containsANSIBackground(line) {
-				t.Fatalf("option screen paints background: %q", line)
+			if got, want := len(strings.Split(rendered, "\n")), 24-model.bottomRows(24); got != want {
+				t.Fatalf("width %d view height = %d, want %d:\n%s", width, got, want, plain)
 			}
 		}
 	}
@@ -193,7 +212,7 @@ func TestOptionsOverlayRendersConfiguredWorkersAndGuidance(t *testing.T) {
 	model := NewModel(Options{Workers: 4})
 	model.ShowOptions = true
 	model.OptionsPos = int(optionWorkers)
-	rendered := stripANSI(model.renderOptionsOverlay(80, 17))
+	rendered := stripANSI(optionsView(model, 60, 24))
 	for _, want := range []string{"Workers", "4", "Max parallel runs. +/- adjusts; a sets auto."} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("workers option missing %q:\n%s", want, rendered)
@@ -201,53 +220,37 @@ func TestOptionsOverlayRendersConfiguredWorkersAndGuidance(t *testing.T) {
 	}
 }
 
-func TestOptionsScreenShowsOnlySelectedCategoryAndDetail(t *testing.T) {
+func TestOptionsViewShowsDetailOfTheCurrentSetting(t *testing.T) {
 	model := NewModel(Options{})
 	model.ShowOptions = true
-	model.OptionsTab = 1
 	model.OptionsPos = int(optionSaveLogs)
-	rendered := stripANSI(model.renderOptionsOverlay(80, 17))
-	for _, want := range []string{"Execution", "Logging", "Display", "Capture output", "Save logs", "Persists captured output after each run."} {
+	rendered := stripANSI(optionsView(model, 100, 24))
+	for _, want := range []string{"SAVE LOGS", "Persists captured output after each run.", "scope", "this session"} {
 		if !strings.Contains(rendered, want) {
-			t.Fatalf("logging category missing %q:\n%s", want, rendered)
+			t.Fatalf("save logs detail missing %q:\n%s", want, rendered)
 		}
 	}
-	for _, unwanted := range []string{"Serial execution", "Follow output", "Maximize pane"} {
-		if strings.Contains(rendered, unwanted) {
-			t.Fatalf("logging category contains %q:\n%s", unwanted, rendered)
-		}
-	}
-}
-
-func TestOptionsDisplaySubmenuOnlyShowsFollowOutput(t *testing.T) {
-	model := NewModel(Options{})
-	model.ShowOptions = true
-	model.OptionsTab = 2
 	model.OptionsPos = int(optionFollowOutput)
-	rendered := stripANSI(model.renderOptionsOverlay(60, 17))
-	for _, want := range []string{"[3 Display]", "Follow output", "Keeps output pinned to newest line."} {
-		if !strings.Contains(rendered, want) {
-			t.Fatalf("display category missing %q:\n%s", want, rendered)
-		}
-	}
-	if strings.Contains(rendered, "Maximize") {
-		t.Fatalf("display category should not contain maximize option:\n%s", rendered)
+	if rendered := stripANSI(optionsView(model, 60, 24)); !strings.Contains(rendered, "Keeps output pinned to newest line.") {
+		t.Fatalf("narrow options view should show the detail under the settings:\n%s", rendered)
 	}
 }
 
-func TestOptionsOverlayKeepsPanelsVisibleAroundIt(t *testing.T) {
+func TestOptionsViewReplacesTheRunView(t *testing.T) {
 	model := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model.Width = 100
 	model.Height = 26
 	model.ShowOptions = true
 	rendered := stripANSI(model.render())
-	for _, want := range []string{"Options · session", "Serial execution", "Tasks", "Output", "api"} {
+	for _, want := range []string{"3 Options", "SETTINGS", "session only", "Serial execution"} {
 		if !strings.Contains(rendered, want) {
-			t.Fatalf("options screen missing %q:\n%s", want, rendered)
+			t.Fatalf("options view missing %q:\n%s", want, rendered)
 		}
 	}
-	if got := strings.Count(rendered, "Options · session"); got != 1 {
-		t.Fatalf("options overlay title count = %d, want 1:\n%s", got, rendered)
+	for _, unwanted := range []string{"TARGETS", "OUTPUT"} {
+		if strings.Contains(rendered, unwanted) {
+			t.Fatalf("options view should replace the run cards, found %q:\n%s", unwanted, rendered)
+		}
 	}
 	if got := len(strings.Split(rendered, "\n")); got != model.Height {
 		t.Fatalf("rendered height = %d, want %d", got, model.Height)
@@ -258,20 +261,20 @@ func TestOptionsScreenShowsLockedStateWithoutDuplicateToggle(t *testing.T) {
 	model := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model.Status["api"] = core.StatusRunning
 	model.ShowOptions = true
-	rendered := stripANSI(model.renderOptionsOverlay(80, 17))
-	if !strings.Contains(rendered, "◇ LOCKED") || !strings.Contains(rendered, "Locked until active runs finish") {
+	rendered := stripANSI(optionsView(model, 80, 24))
+	if !strings.Contains(rendered, "◇ locked") || !strings.Contains(rendered, "Locked until active runs finish") {
 		t.Fatalf("locked option state missing:\n%s", rendered)
 	}
 }
 
 func TestOptionsOverlayFooterFitsNarrowWidth(t *testing.T) {
-	model := NewModel(Options{})
+	model := NewModel(Options{Theme: ansi16Theme()})
 	model.ShowOptions = true
 	footer := model.renderFooter(60)
 	if got := maxLineWidth(footer); got > 60 {
 		t.Fatalf("options footer width = %d:\n%s", got, stripANSI(footer))
 	}
-	for _, want := range []string{"[space] Toggle", "[right] Next", "[esc] Close", "[?] Help"} {
+	for _, want := range []string{"[space] toggle", "[up/down] choose", "[esc] close", "[?] help"} {
 		if !strings.Contains(stripANSI(footer), want) {
 			t.Fatalf("options footer missing %q:\n%s", want, stripANSI(footer))
 		}
@@ -279,14 +282,14 @@ func TestOptionsOverlayFooterFitsNarrowWidth(t *testing.T) {
 }
 
 func TestOptionsOverlayWorkersFooterFitsNarrowWidth(t *testing.T) {
-	model := NewModel(Options{})
+	model := NewModel(Options{Theme: ansi16Theme()})
 	model.ShowOptions = true
 	model.OptionsPos = int(optionWorkers)
 	footer := model.renderFooter(60)
 	if got := maxLineWidth(footer); got > 60 {
 		t.Fatalf("workers footer width = %d:\n%s", got, stripANSI(footer))
 	}
-	for _, want := range []string{"[+/-] Adjust", "[a] Auto", "[up/down] Choose", "[esc] Close"} {
+	for _, want := range []string{"[+/-] adjust", "[a] auto", "[up/down] choose", "[esc] close"} {
 		if !strings.Contains(stripANSI(footer), want) {
 			t.Fatalf("workers footer missing %q:\n%s", want, stripANSI(footer))
 		}

@@ -8,8 +8,8 @@ import (
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/colorprofile"
 	runpkg "github.com/theopoc/runny/internal/run"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 func Run(opts Options) error {
@@ -33,8 +33,21 @@ func runProgram(ctx context.Context, opts Options) error {
 			return runtime.Start(ctx, spec)
 		}
 	}
+	if opts.Dir == "" {
+		opts.Dir, _ = os.Getwd()
+	}
+	if opts.Theme == nil {
+		environ := os.Environ()
+		opts.Theme = theme.New(theme.Options{
+			Profile: theme.DetectProfile(os.Stdout, environ),
+			ASCII:   theme.DetectASCII(environ),
+		})
+		opts.DetectBackground = true
+	}
+	// The renderer and the theme must agree on the color profile, so the
+	// profile the theme was resolved for is the one Bubble Tea downsamples to.
 	programOptions := []tea.ProgramOption{
-		tea.WithColorProfile(colorprofile.TrueColor),
+		tea.WithColorProfile(opts.Theme.Profile),
 		tea.WithoutSignals(),
 	}
 	programOptions = append(programOptions, opts.programOptions...)

@@ -70,7 +70,7 @@ func TestFilterInputSelectionUsesBackground(t *testing.T) {
 	for range 3 {
 		model, _ = updateModifiedKey(model, tea.KeyLeft, tea.ModShift)
 	}
-	if rendered := strings.Join(model.commandInputBoxLines(40), "\n"); !containsANSIBackground(rendered) {
+	if rendered := strings.Join(model.directoryHead(40), "\n"); !containsANSIBackground(rendered) {
 		t.Fatalf("selected filter text should render selection background: %q", rendered)
 	}
 }
@@ -261,7 +261,7 @@ func TestFilterHistoryPersistsOnEditorAcceptance(t *testing.T) {
 			case "shift+tab":
 				model, save = updateModifiedKey(model, tea.KeyTab, tea.ModShift)
 			case "click":
-				panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+				panelTop := model.panelTop()
 				updated, cmd := model.Update(tea.MouseClickMsg{X: 2, Y: panelTop + 3, Button: tea.MouseLeft})
 				model, save = updated.(Model), cmd
 			}
@@ -339,7 +339,7 @@ func TestFilterHistoryCommitsWhenTasksAreClicked(t *testing.T) {
 	model.Height = 26
 	model.openFilterEditor()
 	model = typeText(model, "api")
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 
 	updated, _ := model.Update(tea.MouseClickMsg{X: 2, Y: panelTop + 3, Button: tea.MouseLeft})
 	model = updated.(Model)
@@ -353,15 +353,15 @@ func TestFilterInputViewportFollowsCursorAndMarksHiddenText(t *testing.T) {
 	model.Filter = "prefix-0123456789-suffix"
 	model.openFilterEditor()
 
-	atEnd := stripANSI(strings.Join(model.commandInputBoxLines(18), "\n"))
-	if !strings.Contains(atEnd, "‹") || strings.Contains(atEnd, "prefix") || !strings.Contains(atEnd, "suffix") {
+	atEnd := stripANSI(strings.Join(model.directoryHead(18), "\n"))
+	if !strings.Contains(atEnd, "…") || strings.Contains(atEnd, "prefix") || !strings.Contains(atEnd, "suffix") {
 		t.Fatalf("filter viewport at end should expose suffix and left marker:\n%s", atEnd)
 	}
 	for range 8 {
 		model, _ = updateSpecialKey(model, tea.KeyLeft)
 	}
-	inMiddle := strings.Join(model.commandInputBoxLines(18), "\n")
-	if plain := stripANSI(inMiddle); !strings.Contains(plain, "‹") || !strings.Contains(plain, "›") {
+	inMiddle := strings.Join(model.directoryHead(18), "\n")
+	if plain := stripANSI(inMiddle); !strings.Contains(plain, "…") || !strings.Contains(plain, "…") {
 		t.Fatalf("middle viewport should mark both hidden sides:\n%s", plain)
 	}
 	for _, line := range strings.Split(inMiddle, "\n") {
@@ -419,8 +419,8 @@ func TestFilterInputEditingGolden(t *testing.T) {
 		model, _ = updateModifiedKey(model, tea.KeyRight, tea.ModShift)
 	}
 
-	got := stripANSI(strings.Join(model.commandInputBoxLines(24), "\n")) + "\n" + stripANSI(model.renderFooter(60))
-	want, err := os.ReadFile("testdata/TestFilterInputEditingGolden.golden")
+	got := stripANSI(strings.Join(model.directoryHead(24), "\n")) + "\n" + stripANSI(model.renderFooter(60))
+	want, err := readGolden("testdata/TestFilterInputEditingGolden.golden", got)
 	if err != nil {
 		t.Fatal(err)
 	}

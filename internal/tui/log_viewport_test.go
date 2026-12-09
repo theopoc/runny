@@ -185,7 +185,7 @@ func TestWrappedLogErrorStyleUsesWholeLogicalLine(t *testing.T) {
 	m.Logs["api"] = "abcdefgh error"
 	v := m.configuredOutputViewport("api", 4, 4)
 	for row := 0; row < v.TotalLineCount(); row++ {
-		if got, want := v.StyleLineFunc(row).Render("x"), logErrorStyle.Render("x"); got != want {
+		if got, want := v.StyleLineFunc(row).Render("x"), m.logLineStyle(true).Render("x"); got != want {
 			t.Fatalf("fragment %d lost logical-line error style", row)
 		}
 	}

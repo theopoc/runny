@@ -1,0 +1,40 @@
+ runny    1 Run   2 History   3 Options                                                                         ?  help
+
+ ❯ pnpm test                                                                   parallel   workers auto   fail-fast off
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✓ 1 ok   ✗ 1 failed   ⊘ 1 cancelled                                                                               ready
+
+  TARGETS  3 of 4                            / filter      OUTPUT  api   ok                        3 lines · follow on
+
+▌ ◆ ▾ api                  ✓ ok              —             compiling
+  ◆     api/cmd            ✗ failed          —             error: build failed
+  ◇   web                  ○ idle            —             done
+  ◆   worker               ⊘ cancelled       —
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  R  failed   enter  run   space  sel   /  filter   :  cmd   tab  out   ?  help   q  quit

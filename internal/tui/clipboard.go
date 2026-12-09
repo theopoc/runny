@@ -10,8 +10,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type clipboardStatus uint8
@@ -170,55 +171,31 @@ func (m Model) renderCopyToast(panelWidth int) []string {
 	if !m.copyToast.visible() {
 		return nil
 	}
-	label, style := copyToastPresentation(m.copyToast.status, panelWidth < 50)
-	toastWidth := min(max(5, ansi.StringWidth(label)+4), max(5, panelWidth-4))
-	label = truncateVisible(label, max(1, toastWidth-4))
-	return boxLinesWithTitle(toastWidth, 3, "", []string{style.Render(label)}, false, style, style)
+	tone, symbol, label := m.copyToastPresentation(m.copyToast.status, panelWidth < 50)
+	return m.th.Toast(tone, symbol, label, panelWidth-theme.PanelChromeWidth)
 }
 
-func copyToastPresentation(status clipboardStatus, narrow bool) (string, lipgloss.Style) {
+func (m Model) copyToastPresentation(status clipboardStatus, narrow bool) (theme.Tone, string, string) {
+	sym := m.th.Sym
 	switch status {
 	case clipboardConfirmed:
 		if narrow {
-			return "✓ Copied", copyToastSuccessStyle
+			return theme.ToneSuccess, sym.Success, "Copied"
 		}
-		return "✓ Copied to clipboard", copyToastSuccessStyle
+		return theme.ToneSuccess, sym.Success, "Copied to clipboard"
 	case clipboardSent:
 		if narrow {
-			return "↗ Copy sent", copyToastSentStyle
+			return theme.ToneInfo, sym.Sent, "Copy sent"
 		}
-		return "↗ Copy request sent", copyToastSentStyle
+		return theme.ToneInfo, sym.Sent, "Copy request sent"
 	case clipboardEmpty:
 		if narrow {
-			return "! Nothing", copyToastErrorStyle
+			return theme.ToneError, sym.Warning, "Nothing"
 		}
-		return "! Nothing to copy", copyToastErrorStyle
+		return theme.ToneError, sym.Warning, "Nothing to copy"
 	default:
-		return "! Copy failed", copyToastErrorStyle
+		return theme.ToneError, sym.Failure, "Copy failed"
 	}
-}
-
-func placeBottomRightRows(background, overlay []string, right, bottom int) []string {
-	if len(background) == 0 || len(overlay) == 0 {
-		return background
-	}
-	width := ansi.StringWidth(background[0])
-	overlayWidth := 0
-	for _, row := range overlay {
-		overlayWidth = max(overlayWidth, ansi.StringWidth(row))
-	}
-	left := max(0, width-right-overlayWidth)
-	top := max(0, len(background)-bottom-len(overlay))
-	result := append([]string(nil), background...)
-	for i, overlayRow := range overlay {
-		row := top + i
-		if row >= len(result) {
-			break
-		}
-		line := padRightANSI(result[row], width)
-		result[row] = ansi.Cut(line, 0, left) + overlayRow + ansi.Cut(line, left+overlayWidth, width)
-	}
-	return result
 }
 
 func (m Model) copyToastContains(x, y int) bool {

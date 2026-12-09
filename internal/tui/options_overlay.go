@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/bubbletea/v2"
+	tea "charm.land/bubbletea/v2"
 	"github.com/theopoc/runny/internal/core"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type sessionOption int
 
 type sessionOptionCategory struct {
 	name    string
-	narrow  string
 	options []sessionOption
 }
 
@@ -23,6 +23,7 @@ const (
 	optionCaptureOutput
 	optionSaveLogs
 	optionFollowOutput
+	optionMaximize
 )
 
 var sessionOptions = []sessionOption{
@@ -32,35 +33,32 @@ var sessionOptions = []sessionOption{
 	optionCaptureOutput,
 	optionSaveLogs,
 	optionFollowOutput,
+	optionMaximize,
 }
 
 var sessionOptionCategories = []sessionOptionCategory{
-	{name: "Execution", narrow: "Exec", options: []sessionOption{optionSerial, optionWorkers, optionFailFast}},
-	{name: "Logging", narrow: "Logs", options: []sessionOption{optionCaptureOutput, optionSaveLogs}},
-	{name: "Display", narrow: "View", options: []sessionOption{optionFollowOutput}},
+	{name: "Execution", options: []sessionOption{optionSerial, optionWorkers, optionFailFast}},
+	{name: "Logging", options: []sessionOption{optionCaptureOutput, optionSaveLogs}},
+	{name: "Display", options: []sessionOption{optionFollowOutput, optionMaximize}},
 }
 
 func (m Model) handleOptionsKey(keyName string) (tea.Model, tea.Cmd) {
 	m.normalizeOptionsSelection()
 	selected := m.selectedSessionOption()
 	switch keyName {
-	case "esc", "q", "O":
-		m.ShowOptions = false
+	case "esc", "q", "O", "1":
+		m.showRunView()
+	case "2", "H":
+		m.showHistoryView()
 	case "up", "k":
 		m.moveOptionsSelection(-1)
 	case "down", "j":
 		m.moveOptionsSelection(1)
-	case "left", "h":
-		m.moveOptionsTab(-1)
-	case "right", "l":
-		m.moveOptionsTab(1)
-	case "1", "2", "3":
-		m.selectOptionsTab(int(keyName[0] - '1'))
-	case "+", "=":
+	case "right", "l", "+", "=":
 		if selected == optionWorkers {
 			m.adjustWorkers(1)
 		}
-	case "-":
+	case "left", "h", "-":
 		if selected == optionWorkers {
 			m.adjustWorkers(-1)
 		}
@@ -80,39 +78,12 @@ func (m Model) selectedSessionOption() sessionOption {
 }
 
 func (m *Model) normalizeOptionsSelection() {
-	m.OptionsTab = min(max(0, m.OptionsTab), len(sessionOptionCategories)-1)
-	category := sessionOptionCategories[m.OptionsTab]
-	for _, option := range category.options {
-		if int(option) == m.OptionsPos {
-			return
-		}
-	}
-	m.OptionsPos = int(category.options[0])
+	m.OptionsPos = min(max(0, m.OptionsPos), len(sessionOptions)-1)
 }
 
 func (m *Model) moveOptionsSelection(delta int) {
-	category := sessionOptionCategories[m.OptionsTab]
-	position := 0
-	for index, option := range category.options {
-		if int(option) == m.OptionsPos {
-			position = index
-			break
-		}
-	}
-	position = min(max(0, position+delta), len(category.options)-1)
-	m.OptionsPos = int(category.options[position])
-}
-
-func (m *Model) moveOptionsTab(delta int) {
-	m.selectOptionsTab((m.OptionsTab + delta + len(sessionOptionCategories)) % len(sessionOptionCategories))
-}
-
-func (m *Model) selectOptionsTab(tab int) {
-	if tab < 0 || tab >= len(sessionOptionCategories) {
-		return
-	}
-	m.OptionsTab = tab
-	m.OptionsPos = int(sessionOptionCategories[tab].options[0])
+	m.OptionsPos += delta
+	m.normalizeOptionsSelection()
 }
 
 func (m *Model) toggleSessionOption(option sessionOption) {
@@ -146,6 +117,8 @@ func (m *Model) toggleSessionOption(option sessionOption) {
 		m.SaveLogs = !m.SaveLogs
 	case optionFollowOutput:
 		m.LogFollow = !m.LogFollow
+	case optionMaximize:
+		m.Zoom = !m.Zoom
 	}
 	m.Notice = m.sessionOptionLabel(option) + " " + ternary(m.sessionOptionEnabled(option), "enabled", "disabled")
 }
@@ -176,62 +149,112 @@ func (m *Model) setWorkersAuto() {
 	m.Notice = "workers set to auto"
 }
 
-func (m Model) renderOptionsOverlay(width, _ int) string {
+// Options view layout.
+const (
+	// optionsSplitWidth is the width from which the details sit in their own
+	// card beside the settings.
+	optionsSplitWidth = 80
+	optionsListShare  = 56
+	optionFieldWidth  = 8
+)
+
+// renderOptionsView renders the Options view above the footer: every setting
+// of the session, grouped, with the details of the current one.
+func (m Model) renderOptionsView(width, height int) []string {
 	m.normalizeOptionsSelection()
-	boxWidth := min(68, max(52, width*2/3))
-	contentWidth := max(1, boxWidth-4)
-	rows := []string{m.renderOptionsTabs(contentWidth), ""}
-	category := sessionOptionCategories[m.OptionsTab]
-	for _, option := range category.options {
-		rows = append(rows, m.renderSessionOptionRow(option, contentWidth))
+	th := m.th
+	lines := []string{m.renderHeader(width)}
+	if m.spacious(height) {
+		lines = append(lines, theme.Gap(width))
 	}
-	rows = append(rows, "", subtleStyle.Render(strings.Repeat("─", contentWidth)))
-	rows = append(rows, m.renderSessionOptionDetail(sessionOptions[m.OptionsPos], contentWidth)...)
-	return strings.Join(boxLines(boxWidth, len(rows)+2, "Options · session", rows, false), "\n")
+	bodyHeight := m.viewBodyHeight(height)
+	current := sessionOptions[m.OptionsPos]
+	listWidth := width
+	split := width >= optionsSplitWidth
+	if split {
+		listWidth = (width - theme.Space2) * optionsListShare / 100
+	}
+	contentWidth := listWidth - theme.PanelChromeWidth
+	rows := []string{""}
+	for i, category := range sessionOptionCategories {
+		if i > 0 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, th.Text.TitleRest.Render(category.name))
+		for _, option := range category.options {
+			rows = append(rows, m.renderSessionOptionRow(option, contentWidth))
+		}
+	}
+	detail := m.renderSessionOptionDetail(current, max(1, width-listWidth-theme.Space2-theme.PanelChromeWidth))
+	if !split {
+		rows = append(rows, "")
+		rows = append(rows, m.renderSessionOptionDetail(current, contentWidth)...)
+	}
+	list := th.Panel(theme.Panel{
+		Title:  "Settings",
+		Aside:  m.optionsMessage(),
+		Rows:   rows,
+		Width:  listWidth,
+		Height: bodyHeight,
+		State:  theme.StateFocus,
+	})
+	if !split {
+		return append(lines, list...)
+	}
+	details := th.Panel(theme.Panel{
+		Title:  m.sessionOptionLabel(current),
+		Aside:  m.renderSessionOptionState(current),
+		Rows:   append([]string{""}, detail...),
+		Width:  width - listWidth - theme.Space2,
+		Height: bodyHeight,
+		Well:   true,
+	})
+	return append(lines, strings.Split(theme.Columns(list, details), "\n")...)
 }
 
-func (m Model) renderOptionsTabs(width int) string {
-	labels := make([]string, 0, len(sessionOptionCategories))
-	for index, category := range sessionOptionCategories {
-		name := category.name
-		if width < 40 {
-			name = category.narrow
-		}
-		label := fmt.Sprintf("%d %s", index+1, name)
-		if index == m.OptionsTab {
-			label = sectionStyle.Render("[" + label + "]")
-		} else {
-			label = subtleStyle.Render(label)
-		}
-		labels = append(labels, label)
+// optionsMessage is the right end of the settings card title: the latest
+// message, since the Options view has no status line, or the scope of the
+// settings.
+func (m Model) optionsMessage() string {
+	switch {
+	case m.RunError != "":
+		return m.th.ErrorMessage(m.RunError)
+	case m.Notice != "":
+		return m.th.Message(theme.ToneInfo, m.Notice)
+	default:
+		return m.th.Text.Subtle.Render("session only")
 	}
-	return " " + strings.Join(labels, "   ")
 }
 
+// renderSessionOptionRow renders one setting: its label and its value, with
+// the current one marked as the current row of the list.
 func (m Model) renderSessionOptionRow(option sessionOption, width int) string {
-	selected := int(option) == m.OptionsPos
-	label := m.sessionOptionLabel(option)
-	if selected {
-		label = sectionStyle.Render(label)
+	th := m.th
+	current := int(option) == m.OptionsPos
+	label := th.CursorPrefix(current) + theme.Indent(m.sessionOptionLabel(option))
+	if m.sessionOptionLocked(option) && !current {
+		label = th.Text.Subtle.Render(label)
 	}
-	prefix := "  "
-	if selected {
-		prefix = sectionStyle.Render("› ")
+	state := m.renderSessionOptionState(option)
+	if current {
+		return th.SplitRow(label, max(1, width-theme.Width(state)), state)
 	}
-	return fixedStatusJoin(prefix+label, m.renderSessionOptionState(option), width)
+	return th.Between(label, state, width)
 }
 
 func (m Model) renderSessionOptionState(option sessionOption) string {
-	if m.sessionOptionLocked(option) {
-		return subtleStyle.Render("◇ LOCKED")
+	th := m.th
+	sym := th.Sym
+	switch {
+	case m.sessionOptionLocked(option):
+		return th.Pill(theme.ToneSubtle, sym.Locked+" locked")
+	case option == optionWorkers:
+		return th.Pill(theme.ToneAccent, m.sessionWorkersLabel())
+	case m.sessionOptionEnabled(option):
+		return th.Pill(theme.ToneSuccess, sym.On+" on")
+	default:
+		return th.Pill(theme.ToneSubtle, sym.Off+" off")
 	}
-	if option == optionWorkers {
-		return sectionStyle.Render(strings.ToUpper(m.sessionWorkersLabel()))
-	}
-	if m.sessionOptionEnabled(option) {
-		return sectionStyle.Render("● ON")
-	}
-	return subtleStyle.Render("○ OFF")
 }
 
 func (m Model) sessionWorkersLabel() string {
@@ -241,14 +264,34 @@ func (m Model) sessionWorkersLabel() string {
 	return "auto"
 }
 
+// renderSessionOptionDetail explains a setting: what it does, how to change
+// it, and why it is locked when it is.
 func (m Model) renderSessionOptionDetail(option sessionOption, width int) []string {
-	detail := m.sessionOptionDescription(option)
-	if option <= optionSaveLogs && m.hasActiveRuns() {
-		detail = "Locked until active runs finish or are cancelled."
-	} else if option == optionSaveLogs && m.DisableLogging {
-		detail = "Unavailable while Capture output is off."
+	th := m.th
+	rows := wrapWords(m.sessionOptionDescription(option), width)
+	change := th.Keycap("space")
+	if option == optionWorkers {
+		change = th.Keycap("+") + theme.Gap(theme.Space1) + th.Keycap("-") + theme.Gap(theme.Space1) + th.Keycap("a") +
+			theme.Gap(theme.Space1) + th.Text.Muted.Render("auto")
 	}
-	return []string{truncateVisible(detail, width)}
+	rows = append(rows, "",
+		th.Field("scope", "this session", optionFieldWidth),
+		th.Field("change", change, optionFieldWidth),
+	)
+	locked := ""
+	switch {
+	case option <= optionSaveLogs && m.hasActiveRuns():
+		locked = "Locked until active runs finish or are cancelled."
+	case option == optionSaveLogs && m.DisableLogging:
+		locked = "Unavailable while Capture output is off."
+	}
+	if locked != "" {
+		rows = append(rows, "")
+		for _, line := range wrapWords(locked, width) {
+			rows = append(rows, th.Text.Warning.Render(line))
+		}
+	}
+	return rows
 }
 
 func (m Model) sessionOptionLocked(option sessionOption) bool {
@@ -269,6 +312,8 @@ func (m Model) sessionOptionEnabled(option sessionOption) bool {
 		return m.SaveLogs
 	case optionFollowOutput:
 		return m.LogFollow
+	case optionMaximize:
+		return m.Zoom
 	default:
 		return false
 	}
@@ -288,6 +333,8 @@ func (m Model) sessionOptionLabel(option sessionOption) string {
 		return "Save logs"
 	case optionFollowOutput:
 		return "Follow output"
+	case optionMaximize:
+		return "Maximize pane"
 	default:
 		return "Option"
 	}
@@ -307,6 +354,8 @@ func (m Model) sessionOptionDescription(option sessionOption) string {
 		return "Persists captured output after each run."
 	case optionFollowOutput:
 		return "Keeps output pinned to newest line."
+	case optionMaximize:
+		return "Shows one pane at a time. tab switches panes."
 	default:
 		return ""
 	}

@@ -1,0 +1,40 @@
+ runny    1 Run   2 History   3 Options                                                                         ?  help
+
+ ❯ pnpm test                                                                   parallel   workers auto   fail-fast off
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✓ 1 ok   ✗ 1 failed   ⊘ 1 cancelled                                                                               ready
+
+  TARGETS  0 of 4 shown           ' exact · re: regex      OUTPUT  api   ok                        3 lines · follow on
+   / re:[
+                                                           compiling
+                                                           error: build failed
+                                                           done
+
+
+
+
+
+
+
+
+
+
+                Invalid regex for /re:[
+          invalid regex: missing closing ]: `[`
+    edit query, ctrl+u clears filter, esc returns to…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  type  fuzzy   '  exact   re:  regex   left/right  edit   up/down  history   ctrl+u  clear   enter/esc  tasks   ?  help

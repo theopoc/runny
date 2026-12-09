@@ -27,6 +27,9 @@ type Options struct {
 	SaveLogsSet       bool
 	DisableLogging    bool
 	DisableLoggingSet bool
+	Theme             string
+	ThemeSet          bool
+	Showcase          bool
 	Version           bool
 	Help              bool
 }
@@ -65,6 +68,8 @@ func Parse(args []string) (Options, error) {
 	fs.BoolVar(&opts.SaveLogs, "L", false, "")
 	fs.BoolVar(&opts.DisableLogging, "disable-logging", false, "")
 	fs.BoolVar(&opts.DisableLogging, "N", false, "")
+	fs.StringVar(&opts.Theme, "theme", "", "")
+	fs.BoolVar(&opts.Showcase, "showcase", false, "")
 	fs.BoolVar(&opts.Version, "version", false, "")
 	fs.BoolVar(&opts.Version, "v", false, "")
 	fs.BoolVar(&opts.Help, "help", false, "")
@@ -94,6 +99,8 @@ func Parse(args []string) (Options, error) {
 			opts.SaveLogsSet = true
 		case "disable-logging", "N":
 			opts.DisableLoggingSet = true
+		case "theme":
+			opts.ThemeSet = true
 		}
 	})
 	opts.Command = shellJoin(fs.Args())

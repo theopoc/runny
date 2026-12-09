@@ -4,7 +4,8 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
-	"charm.land/lipgloss/v2"
+
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 func newLogViewport() viewport.Model {
@@ -20,7 +21,7 @@ func (m Model) configuredOutputViewport(targetID string, width, height int) view
 	if cache == nil {
 		cache = &logLayoutCache{}
 	}
-	model := cache.configured(m.Logs[targetID], width, height, m.outputViewport.YOffset(), true)
+	model := cache.configured(m.Logs[targetID], width, height, m.outputViewport.YOffset(), m.logLineStyle)
 	if m.LogFollow {
 		model.GotoBottom()
 	}
@@ -38,7 +39,7 @@ func (m *Model) syncOutputViewport() {
 	if m.outputLayout == nil {
 		m.outputLayout = &logLayoutCache{}
 	}
-	m.outputViewport = m.outputLayout.configured(m.Logs[m.Targets[m.Cursor].ID], width, height, m.outputViewport.YOffset(), false)
+	m.outputViewport = m.outputLayout.configured(m.Logs[m.Targets[m.Cursor].ID], width, height, m.outputViewport.YOffset(), nil)
 }
 
 func (m Model) outputViewportDimensions() (width, height int) {
@@ -55,7 +56,7 @@ func (m Model) outputViewportDimensions() (width, height int) {
 	if m.Zoom || m.compactMode(windowWidth) {
 		panelWidth = m.singlePanelWidth(windowWidth)
 	}
-	return max(1, panelWidth-4), max(1, panelHeight-2)
+	return max(1, panelWidth-theme.PanelChromeWidth), max(1, panelHeight-outputChromeRows)
 }
 
 func (m Model) configuredHistoryLogViewport(width, height int) viewport.Model {
@@ -63,7 +64,7 @@ func (m Model) configuredHistoryLogViewport(width, height int) viewport.Model {
 	if cache == nil {
 		cache = &logLayoutCache{}
 	}
-	return cache.configured(m.HistoryLog, width, height, m.historyLogViewport.YOffset(), false)
+	return cache.configured(m.HistoryLog, width, height, m.historyLogViewport.YOffset(), nil)
 }
 
 func (m *Model) syncHistoryLogViewport() {
@@ -71,32 +72,12 @@ func (m *Model) syncHistoryLogViewport() {
 	if m.historyLogLayout == nil {
 		m.historyLogLayout = &logLayoutCache{}
 	}
-	m.historyLogViewport = m.historyLogLayout.configured(m.HistoryLog, width, height, m.historyLogViewport.YOffset(), false)
+	m.historyLogViewport = m.historyLogLayout.configured(m.HistoryLog, width, height, m.historyLogViewport.YOffset(), nil)
 }
 
 func (m Model) historyLogViewportDimensions() (width, height int) {
-	windowWidth := m.Width
-	if windowWidth == 0 {
-		windowWidth = 80
-	}
-	windowHeight := m.Height
-	if windowHeight == 0 {
-		windowHeight = 20
-	}
-	panelHeight, _, _ := m.panelDimensions(windowWidth, windowHeight)
-	boxWidth := windowWidth - 4
-	if windowWidth >= 120 {
-		boxWidth = min(boxWidth, 136)
-	}
-	boxWidth = max(52, min(windowWidth, boxWidth))
-	contentWidth := max(1, boxWidth-4)
-	logWidth := contentWidth
-	if contentWidth >= 112 {
-		dividerWidth := lipgloss.Width(" │ ")
-		leftWidth := (contentWidth - dividerWidth) * 46 / 100
-		logWidth = contentWidth - dividerWidth - leftWidth
-	}
-	return max(1, logWidth), max(1, panelHeight-4)
+	layout := m.historyLayout(m.windowSize())
+	return max(1, layout.detailWidth-theme.PanelChromeWidth), layout.rows()
 }
 
 func viewportRows(model viewport.Model) []string {

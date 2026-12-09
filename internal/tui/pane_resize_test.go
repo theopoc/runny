@@ -24,7 +24,7 @@ func TestPaneResizeDragUpdatesSplitLiveAndPreservesState(t *testing.T) {
 	model.syncOutputViewport()
 	model.outputViewport.SetYOffset(3)
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
 	updated, _ := model.Update(tea.MouseClickMsg{
 		X: leftWidth + 1, Y: panelTop + 4, Button: tea.MouseLeft,
@@ -39,8 +39,8 @@ func TestPaneResizeDragUpdatesSplitLiveAndPreservesState(t *testing.T) {
 	})
 	model = updated.(Model)
 	_, gotLeft, gotRight := model.panelDimensions(model.Width, model.Height)
-	if gotLeft != 60 || gotRight != 56 {
-		t.Fatalf("live split = %d/%d, want 60/56", gotLeft, gotRight)
+	if gotLeft != 65 || gotRight != 53 {
+		t.Fatalf("live split = %d/%d, want 65/53", gotLeft, gotRight)
 	}
 	if model.Focus != FocusLogs || model.Cursor != 1 || model.Notice != "keep me" || !model.Running || model.LogFollow || model.outputViewport.YOffset() != 3 {
 		t.Fatalf("resize changed state: focus=%v cursor=%d notice=%q running=%t follow=%t offset=%d", model.Focus, model.Cursor, model.Notice, model.Running, model.LogFollow, model.outputViewport.YOffset())
@@ -62,7 +62,7 @@ func TestPaneResizeClickWithoutMotionKeepsSplit(t *testing.T) {
 	model := NewModel(Options{})
 	model.Width = 120
 	model.Height = 26
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	_, leftBefore, rightBefore := model.panelDimensions(model.Width, model.Height)
 
 	updated, _ := model.Update(tea.MouseClickMsg{X: leftBefore + 1, Y: panelTop, Button: tea.MouseLeft})
@@ -75,7 +75,7 @@ func TestPaneResizeClickWithoutMotionKeepsSplit(t *testing.T) {
 	}
 	model, _ = updateWindowSize(model, 110, 26)
 	_, leftAfter, rightAfter = model.panelDimensions(model.Width, model.Height)
-	_, wantLeft, wantRight := panelDimensionsForInput(110, 26, 1)
+	_, wantLeft, wantRight := NewModel(Options{}).panelDimensions(110, 26)
 	if leftAfter != wantLeft || rightAfter != wantRight {
 		t.Fatalf("click-only changed stored ratio: got %d/%d, want default %d/%d", leftAfter, rightAfter, wantLeft, wantRight)
 	}
@@ -87,7 +87,7 @@ func TestPaneResizeKeepsFilterFocusAndText(t *testing.T) {
 	model.Height = 26
 	model.Focus = FocusFilter
 	model.Filter = "api"
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
 
 	updated, _ := model.Update(tea.MouseClickMsg{X: leftWidth, Y: panelTop + 2, Button: tea.MouseLeft})
@@ -103,7 +103,7 @@ func TestPaneResizeClampsToPaneMinimums(t *testing.T) {
 	model := NewModel(Options{})
 	model.Width = 120
 	model.Height = 26
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
 
 	updated, _ := model.Update(tea.MouseClickMsg{X: leftWidth, Y: panelTop + 2, Button: tea.MouseLeft})
@@ -111,15 +111,15 @@ func TestPaneResizeClampsToPaneMinimums(t *testing.T) {
 	updated, _ = model.Update(tea.MouseMotionMsg{X: 0, Y: panelTop + 2, Button: tea.MouseLeft})
 	model = updated.(Model)
 	_, gotLeft, gotRight := model.panelDimensions(model.Width, model.Height)
-	if gotLeft != 36 || gotRight != 80 {
-		t.Fatalf("minimum Tasks split = %d/%d, want 36/80", gotLeft, gotRight)
+	if gotLeft != 36 || gotRight != 82 {
+		t.Fatalf("minimum Tasks split = %d/%d, want 36/82", gotLeft, gotRight)
 	}
 
 	updated, _ = model.Update(tea.MouseMotionMsg{X: 119, Y: panelTop + 2, Button: tea.MouseLeft})
 	model = updated.(Model)
 	_, gotLeft, gotRight = model.panelDimensions(model.Width, model.Height)
-	if gotLeft != 84 || gotRight != 32 {
-		t.Fatalf("minimum Output split = %d/%d, want 84/32", gotLeft, gotRight)
+	if gotLeft != 86 || gotRight != 32 {
+		t.Fatalf("minimum Output split = %d/%d, want 86/32", gotLeft, gotRight)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestPaneResizeRatioSurvivesResponsiveClampAndModes(t *testing.T) {
 	model := NewModel(Options{})
 	model.Width = 120
 	model.Height = 26
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
 
 	updated, _ := model.Update(tea.MouseClickMsg{X: leftWidth, Y: panelTop + 2, Button: tea.MouseLeft})
@@ -139,16 +139,16 @@ func TestPaneResizeRatioSurvivesResponsiveClampAndModes(t *testing.T) {
 
 	model, _ = updateWindowSize(model, 100, 26)
 	_, gotLeft, gotRight := model.panelDimensions(model.Width, model.Height)
-	if gotLeft != 64 || gotRight != 32 {
-		t.Fatalf("narrow clamp = %d/%d, want 64/32", gotLeft, gotRight)
+	if gotLeft != 66 || gotRight != 32 {
+		t.Fatalf("narrow clamp = %d/%d, want 66/32", gotLeft, gotRight)
 	}
 	model.Zoom = true
 	model, _ = updateWindowSize(model, 99, 26)
 	model.Zoom = false
 	model, _ = updateWindowSize(model, 120, 26)
 	_, gotLeft, gotRight = model.panelDimensions(model.Width, model.Height)
-	if gotLeft != 84 || gotRight != 32 {
-		t.Fatalf("restored desired ratio = %d/%d, want 84/32", gotLeft, gotRight)
+	if gotLeft != 84 || gotRight != 34 {
+		t.Fatalf("restored desired ratio = %d/%d, want 84/34", gotLeft, gotRight)
 	}
 }
 
@@ -172,7 +172,7 @@ func TestPaneResizeUnavailableOutsideSplitDashboard(t *testing.T) {
 			if test.setup != nil {
 				test.setup(&model)
 			}
-			panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+			panelTop := model.panelTop()
 			_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
 			click := test.click
 			click.X = leftWidth
@@ -212,7 +212,7 @@ func TestPaneResizePreservesOutputSelectionAcrossReflow(t *testing.T) {
 	wantTarget := model.outputSelection.targetID
 	wantRestoreOffset := model.outputSelection.restoreOffset
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
 	updated, _ = model.Update(tea.MouseClickMsg{X: leftWidth, Y: panelTop + 2, Button: tea.MouseLeft})
 	model = updated.(Model)
@@ -237,7 +237,7 @@ func TestPaneResizeHasNoIndicatorAndDocumentsHelp(t *testing.T) {
 		t.Fatalf("split should not render a divider indicator:\n%s", stripANSI(inactive))
 	}
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	updated, _ := model.Update(tea.MouseClickMsg{X: leftWidth, Y: panelTop + 2, Button: tea.MouseLeft})
 	model = updated.(Model)
 	active := model.renderPanelArea(model.Width, panelHeight, leftWidth, rightWidth)

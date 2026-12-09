@@ -21,6 +21,7 @@ type Config struct {
 	FailFast       bool     `yaml:"fail_fast"`
 	SaveLogs       bool     `yaml:"save_logs"`
 	DisableLogging bool     `yaml:"disable_logging"`
+	Theme          string   `yaml:"theme"`
 }
 
 type FlagOverrides struct {
@@ -35,6 +36,7 @@ type FlagOverrides struct {
 	FailFast       *bool
 	SaveLogs       *bool
 	DisableLogging *bool
+	Theme          *string
 }
 
 type LoadOptions struct {
@@ -123,6 +125,9 @@ func applyFlags(cfg *Config, flags FlagOverrides) {
 	if flags.DisableLogging != nil {
 		cfg.DisableLogging = *flags.DisableLogging
 	}
+	if flags.Theme != nil {
+		cfg.Theme = *flags.Theme
+	}
 }
 
 func (c Config) Validate() error {
@@ -140,6 +145,11 @@ func (c Config) Validate() error {
 	}
 	if c.Workers < 0 {
 		return errors.New("workers must be >= 0")
+	}
+	switch c.Theme {
+	case "", "auto", "dark", "light":
+	default:
+		return fmt.Errorf("theme must be auto, dark or light, got %q", c.Theme)
 	}
 	return nil
 }

@@ -1,0 +1,40 @@
+ runny    1 Run   2 History   3 Options                                                                         ?  help
+
+ ❯ pnpm test                                                                   parallel   workers auto   fail-fast off
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✓ 1 ok   ✗ 1 failed   ⊘ 1 cancelled                                                                               ready
+
+  TARGETS  3 of 4                            / filter      OUTPUT  api   ok                        3 lines · follow on
+
+▌ ◆ ▾ api                  ✓ ok              —             compiling
+  ◆     api/cmd            ✗ failed          —             error: build failed
+  ◇   web                  ○ idle            —             done
+  ◆   worker               ⊘ cancelled       —
+
+
+                Command palette                                                               6 commands
+
+                 : run
+
+              ▌ run             run selected targets
+                rerun-failed    rerun failed targets with confirmation
+                cancel          cancel selected running or queued targets
+                workers N|auto  set max parallel target runs or auto
+                history         open command and run history
+                clear-filter    clear current filter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  enter  choose   up/down  choose   ctrl+u  clear   esc  close   ?  help

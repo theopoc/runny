@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/theopoc/runny/internal/core"
 	runpkg "github.com/theopoc/runny/internal/run"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 func TestYCopiesOnlyFocusedCurrentOutput(t *testing.T) {
@@ -290,13 +291,12 @@ func TestClipboardMessagesOnlyChangeToast(t *testing.T) {
 }
 
 func TestOutputSelectionStyleRemainsVisibleWithoutColor(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	style := newOutputSelectionStyle()
+	style := theme.New(theme.Options{Mode: theme.Dark, Profile: colorprofile.ASCII}).Text.Selection
 	if !style.GetReverse() {
-		t.Fatal("NO_COLOR selection should use reverse video")
+		t.Fatal("monochrome selection should use reverse video")
 	}
 	if _, inherited := style.GetBackground().(lipgloss.NoColor); !inherited {
-		t.Fatal("NO_COLOR selection should not force a color background")
+		t.Fatal("monochrome selection should not force a color background")
 	}
 }
 
@@ -342,13 +342,20 @@ func TestOutputSelectionRendersHighlightAndTransientToastWithoutBackgroundChrome
 	if !strings.Contains(stripANSI(rendered), "✓ Copied to clipboard") {
 		t.Fatalf("toast missing:\n%s", stripANSI(rendered))
 	}
-	for name, style := range map[string]lipgloss.Style{
-		"success": copyToastSuccessStyle,
-		"sent":    copyToastSentStyle,
-		"error":   copyToastErrorStyle,
+	for name, status := range map[string]clipboardStatus{
+		"success": clipboardConfirmed,
+		"sent":    clipboardSent,
+		"error":   clipboardFailed,
 	} {
-		if _, inherited := style.GetBackground().(lipgloss.NoColor); !inherited {
-			t.Fatalf("%s toast defines explicit background", name)
+		model.showCopyToast(status)
+		if toast := strings.Join(model.renderCopyToast(80), "\n"); toast == "" || !containsANSIBackground(toast) {
+			t.Fatalf("%s toast should sit on a raised surface: %q", name, toast)
+		}
+		// Below 256 colors the toast keeps the inherited background.
+		legacy := model
+		legacy.th = ansi16Theme()
+		if toast := strings.Join(legacy.renderCopyToast(80), "\n"); toast == "" || containsANSIBackground(toast) {
+			t.Fatalf("%s toast should render on the inherited background: %q", name, toast)
 		}
 	}
 }
@@ -393,7 +400,7 @@ func TestOutputCopyVisualGolden(t *testing.T) {
 	}
 	parts = append(parts, "footer="+strconv.Quote(model.renderFooter(100)))
 	got := strings.Join(parts, "\n")
-	want, err := os.ReadFile("testdata/TestOutputCopyVisualGolden.golden")
+	want, err := readGolden("testdata/TestOutputCopyVisualGolden.golden", got)
 	if err != nil {
 		t.Fatalf("read golden: %v\n--- got ---\n%s", err, got)
 	}

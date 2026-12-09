@@ -54,6 +54,30 @@ func TestValidateRejectsMutuallyExclusiveOptions(t *testing.T) {
 	}
 }
 
+func TestThemeSettingIsValidatedAndOverriddenByFlags(t *testing.T) {
+	for _, value := range []string{"", "auto", "dark", "light"} {
+		if err := (Config{Theme: value}).Validate(); err != nil {
+			t.Fatalf("theme %q should be valid: %v", value, err)
+		}
+	}
+	if err := (Config{Theme: "sepia"}).Validate(); err == nil {
+		t.Fatal("unknown theme should be rejected")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".runny.yaml"), []byte("theme: light\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(LoadOptions{HomeDir: t.TempDir(), WorkDir: dir})
+	if err != nil || cfg.Theme != "light" {
+		t.Fatalf("config theme = %q, err = %v", cfg.Theme, err)
+	}
+	dark := "dark"
+	cfg, err = Load(LoadOptions{HomeDir: t.TempDir(), WorkDir: dir, Flags: FlagOverrides{Theme: &dark}})
+	if err != nil || cfg.Theme != "dark" {
+		t.Fatalf("flag theme = %q, err = %v", cfg.Theme, err)
+	}
+}
+
 func TestStrictYamlRejectsUnknownFields(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, ".runny.yaml"), "unknown: true\n")

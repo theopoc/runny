@@ -3,8 +3,9 @@ package tui
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
+
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type outputSelection struct {
@@ -91,7 +92,7 @@ func (m Model) outputContentRect() (outputRect, bool) {
 		return outputRect{}, false
 	}
 	panelHeight, leftWidth, rightWidth := m.panelDimensions(m.Width, m.Height)
-	panelX := leftWidth + lipgloss.Width(panelSeparator)
+	panelX := leftWidth + theme.Space2
 	panelWidth := rightWidth
 	if m.Zoom || m.compactMode(m.Width) {
 		if m.Focus != FocusLogs {
@@ -100,8 +101,12 @@ func (m Model) outputContentRect() (outputRect, bool) {
 		panelX = 0
 		panelWidth = m.singlePanelWidth(m.Width)
 	}
-	panelTop := strings.Count(m.renderPanelPrefix(m.Width), "\n")
-	return outputRect{x: panelX + 2, y: panelTop + 1, width: max(1, panelWidth-4), height: max(1, panelHeight-2)}, true
+	return outputRect{
+		x:      panelX + theme.PanelChromeWidth/2,
+		y:      m.panelTop() + outputHeadRows,
+		width:  max(1, panelWidth-theme.PanelChromeWidth),
+		height: max(1, panelHeight-outputChromeRows),
+	}, true
 }
 
 func (m Model) newOutputSelection() (outputSelection, bool) {
@@ -236,7 +241,7 @@ func (m Model) renderSelectedOutputRows(width, height int) []string {
 	rows := make([]string, 0, height)
 	for _, row := range selection.rows[offset:min(len(selection.rows), offset+height)] {
 		if row.synthetic != "" {
-			rows = append(rows, subtleStyle.Render(row.synthetic))
+			rows = append(rows, m.th.Text.Subtle.Render(row.synthetic))
 			continue
 		}
 		rows = append(rows, m.renderSelectedOutputRow(selection.snapshot, row, start, end, selected))
@@ -261,7 +266,7 @@ func (m Model) renderSelectedOutputRow(text string, row outputVisualRow, selecti
 		absoluteEnd := row.start + to
 		style := base
 		if absoluteStart < selectionEnd && absoluteEnd > selectionStart {
-			style = outputSelectionStyle
+			style = m.th.Text.Selection
 		}
 		rendered.WriteString(style.Render(graphemes.Str()))
 	}

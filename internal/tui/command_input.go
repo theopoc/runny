@@ -1,9 +1,9 @@
 package tui
 
 import (
-	"strings"
-
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 type commandVisualCell struct {
@@ -84,22 +84,24 @@ func (m Model) renderCommandInputValue(width int) string {
 	graphemes := splitGraphemes(m.Command)
 	viewportStart, viewportEnd := lineEditorViewport(graphemes, cursor, width, cursor == len(graphemes))
 	selectionStart, selectionEnd, selected := m.commandSelectionRange()
-	var value strings.Builder
-	for i := viewportStart; i < viewportEnd; i++ {
-		style := commandInputStyle
-		if selected && i >= selectionStart && i < selectionEnd {
-			style = commandSelectionStyle
-		}
-		isSelected := selected && i >= selectionStart && i < selectionEnd
-		if i == cursor && !isSelected {
-			style = style.Reverse(true)
-		}
-		value.WriteString(style.Render(graphemes[i]))
+	return m.th.InputText(inputCells(graphemes, viewportStart, viewportEnd, cursor, selectionStart, selectionEnd, selected), false, false)
+}
+
+// inputCells builds the visible cells of a line editor, appending the cursor
+// cell when the cursor sits after the last grapheme.
+func inputCells(graphemes []string, start, end, cursor, selectionStart, selectionEnd int, selected bool) []theme.InputCell {
+	cells := make([]theme.InputCell, 0, end-start+1)
+	for i := start; i < end; i++ {
+		cells = append(cells, theme.InputCell{
+			Text:     graphemes[i],
+			Cursor:   i == cursor,
+			Selected: selected && i >= selectionStart && i < selectionEnd,
+		})
 	}
 	if cursor == len(graphemes) {
-		value.WriteString(commandInputStyle.Reverse(true).Render(" "))
+		cells = append(cells, theme.InputCell{Text: " ", Cursor: true})
 	}
-	return value.String()
+	return cells
 }
 
 func (m Model) renderFilterInputValue(width int) string {
@@ -110,16 +112,18 @@ func (m Model) renderFilterInputValue(width int) string {
 	contentWidth := max(1, width)
 	start, end := 0, 0
 	leftHidden, rightHidden := false, false
+	// Hidden-text markers take room from the value, which can hide more text:
+	// settle the viewport in at most three passes.
 	for range 3 {
 		start, end = lineEditorViewport(graphemes, cursor, contentWidth, reserveCursor)
 		leftHidden = start > 0
 		rightHidden = end < len(graphemes)
 		markerWidth := 0
 		if leftHidden {
-			markerWidth++
+			markerWidth += m.th.InputOverflowWidth()
 		}
 		if rightHidden {
-			markerWidth++
+			markerWidth += m.th.InputOverflowWidth()
 		}
 		nextWidth := max(1, width-markerWidth)
 		if nextWidth == contentWidth {
@@ -129,28 +133,7 @@ func (m Model) renderFilterInputValue(width int) string {
 	}
 
 	selectionStart, selectionEnd, selected := editor.selectionRange()
-	var value strings.Builder
-	if leftHidden {
-		value.WriteString(commandInputBorderStyle.Render("‹"))
-	}
-	for i := start; i < end; i++ {
-		style := commandInputStyle
-		if selected && i >= selectionStart && i < selectionEnd {
-			style = commandSelectionStyle
-		}
-		isSelected := selected && i >= selectionStart && i < selectionEnd
-		if i == cursor && !isSelected {
-			style = style.Reverse(true)
-		}
-		value.WriteString(style.Render(graphemes[i]))
-	}
-	if cursor == len(graphemes) {
-		value.WriteString(commandInputStyle.Reverse(true).Render(" "))
-	}
-	if rightHidden {
-		value.WriteString(commandInputBorderStyle.Render("›"))
-	}
-	return value.String()
+	return m.th.InputText(inputCells(graphemes, start, end, cursor, selectionStart, selectionEnd, selected), leftHidden, rightHidden)
 }
 
 func (m Model) renderWrappedCommandInput(width int, maxRows int) (rows []string, hiddenAbove bool, hiddenBelow bool) {
@@ -206,18 +189,11 @@ func (m Model) renderWrappedCommandInput(width int, maxRows int) (rows []string,
 	hiddenBelow = end < len(visualRows)
 	rows = make([]string, 0, end-start)
 	for _, visualRow := range visualRows[start:end] {
-		var rendered strings.Builder
+		rowCells := make([]theme.InputCell, 0, len(visualRow))
 		for _, cell := range visualRow {
-			style := commandInputStyle
-			if cell.selected {
-				style = commandSelectionStyle
-			}
-			if cell.cursor && !cell.selected {
-				style = style.Reverse(true)
-			}
-			rendered.WriteString(style.Render(cell.text))
+			rowCells = append(rowCells, theme.InputCell{Text: cell.text, Cursor: cell.cursor, Selected: cell.selected})
 		}
-		rows = append(rows, rendered.String())
+		rows = append(rows, m.th.InputText(rowCells, false, false))
 	}
 	return rows, hiddenAbove, hiddenBelow
 }

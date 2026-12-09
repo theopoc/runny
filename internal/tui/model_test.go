@@ -17,9 +17,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/theopoc/runny/internal/core"
 	"github.com/theopoc/runny/internal/history"
 	runpkg "github.com/theopoc/runny/internal/run"
+	"github.com/theopoc/runny/internal/tui/theme"
 )
 
 func TestModelToggleAllWithLowercaseA(t *testing.T) {
@@ -143,7 +145,7 @@ func TestModelEscapeClearsFilterActivatedWithEnterAndRestoresTree(t *testing.T) 
 	if model.Filter != "api" || model.Focus != FocusTargets {
 		t.Fatalf("enter should activate filter and return to tasks, filter/focus = %q/%v", model.Filter, model.Focus)
 	}
-	if view := stripANSI(model.View().Content); !strings.Contains(view, "showing 1-1 of 1") || strings.Contains(view, "web") {
+	if view := stripANSI(model.View().Content); !strings.Contains(view, "1 of 2 shown") || strings.Contains(view, "web") {
 		t.Fatalf("activated filter should show only matching target:\n%s", view)
 	}
 
@@ -158,7 +160,7 @@ func TestModelEscapeClearsFilterActivatedWithEnterAndRestoresTree(t *testing.T) 
 	if model.Notice != "filter cleared" {
 		t.Fatalf("notice = %q, want filter cleared", model.Notice)
 	}
-	if view := stripANSI(model.View().Content); !strings.Contains(view, "showing 1-2 of 2") || !strings.Contains(view, "web") {
+	if view := stripANSI(model.View().Content); !strings.Contains(view, "2 of 2") || !strings.Contains(view, "web") {
 		t.Fatalf("escape should restore unfiltered directory tree:\n%s", view)
 	}
 }
@@ -179,7 +181,7 @@ func TestModelEscapeClearsFilterWhileEditingAndRestoresTree(t *testing.T) {
 	if model.Filter != "" || model.Focus != FocusTargets {
 		t.Fatalf("escape should clear edited filter and return to tasks, filter/focus = %q/%v", model.Filter, model.Focus)
 	}
-	if view := stripANSI(model.View().Content); !strings.Contains(view, "showing 1-2 of 2") || !strings.Contains(view, "web") {
+	if view := stripANSI(model.View().Content); !strings.Contains(view, "2 of 2") || !strings.Contains(view, "web") {
 		t.Fatalf("escape should restore unfiltered directory tree:\n%s", view)
 	}
 }
@@ -206,7 +208,7 @@ func TestFilterMatchHighlightFollowsEditFocus(t *testing.T) {
 	model.Focus = FocusFilter
 	model.Filter = "runny"
 
-	const yellowBackground = "48;2;253;230;138"
+	yellowBackground := sgrPrefix(model.th.Text.Match)
 	if name := model.renderTargetDisplayName("runny"); !strings.Contains(name, yellowBackground) {
 		t.Fatalf("filter edit should highlight matching characters: %q", name)
 	}
@@ -264,7 +266,7 @@ func TestFilterMatchHighlightFollowsEditFocus(t *testing.T) {
 		regexEditingRow,
 		regexValidatedRow,
 	)
-	want, err := os.ReadFile("testdata/TestFilterMatchHighlightFollowsEditFocus.golden")
+	want, err := readGolden("testdata/TestFilterMatchHighlightFollowsEditFocus.golden", got)
 	if err != nil {
 		t.Fatalf("read golden: %v\n--- got ---\n%s", err, got)
 	}
@@ -672,22 +674,24 @@ func TestMouseWheelScrollsFocusedOutputThreeLines(t *testing.T) {
 
 	updated, _ := model.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	model = updated.(Model)
-	if model.outputViewport.YOffset() != 50 || model.LogFollow {
-		t.Fatalf("wheel up output state = offset %d, follow %t; want 50, false", model.outputViewport.YOffset(), model.LogFollow)
+	_, visible := model.outputViewportDimensions()
+	bottom := len(lines) - visible
+	if model.outputViewport.YOffset() != bottom-3 || model.LogFollow {
+		t.Fatalf("wheel up output state = offset %d, follow %t; want %d, false", model.outputViewport.YOffset(), model.LogFollow, bottom-3)
 	}
 
 	updated, _ = model.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	model = updated.(Model)
-	if model.outputViewport.YOffset() != 53 {
-		t.Fatalf("wheel down output offset = %d, want 53", model.outputViewport.YOffset())
+	if model.outputViewport.YOffset() != bottom {
+		t.Fatalf("wheel down output offset = %d, want %d", model.outputViewport.YOffset(), bottom)
 	}
 
 	updated, _ = model.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	model = updated.(Model)
 	updated, _ = model.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	model = updated.(Model)
-	if model.outputViewport.YOffset() != 50 {
-		t.Fatalf("wheel up after overscroll offset = %d, want 50", model.outputViewport.YOffset())
+	if model.outputViewport.YOffset() != bottom-3 {
+		t.Fatalf("wheel up after overscroll offset = %d, want %d", model.outputViewport.YOffset(), bottom-3)
 	}
 }
 
@@ -795,7 +799,7 @@ func TestMouseClickFocusesSplitPaneWithoutChangingTaskState(t *testing.T) {
 	model.Cursor = 1
 	model.Notice = "keep me"
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	updated, _ := model.Update(tea.MouseClickMsg{X: 71, Y: panelTop, Button: tea.MouseLeft})
 	model = updated.(Model)
 	if model.Focus != FocusLogs {
@@ -834,9 +838,8 @@ func TestMouseClickMovesCursorToVisibleDirectoryRow(t *testing.T) {
 		t.Fatalf("test setup output offset = %d, want 4", got)
 	}
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
 	_, leftWidth, _ := model.panelDimensions(model.Width, model.Height)
-	updated, _ := model.Update(tea.MouseClickMsg{X: leftWidth - 2, Y: panelTop + 4, Button: tea.MouseLeft})
+	updated, _ := model.Update(tea.MouseClickMsg{X: leftWidth - 2, Y: firstTargetY(model) + 1, Button: tea.MouseLeft})
 	model = updated.(Model)
 
 	if model.Focus != FocusTargets || model.Cursor != 2 {
@@ -852,7 +855,7 @@ func TestMouseClickMovesCursorToVisibleDirectoryRow(t *testing.T) {
 		t.Fatalf("directory click did not switch output target:\n%s", output)
 	}
 
-	updated, _ = model.Update(tea.MouseClickMsg{X: 2, Y: panelTop + 4, Button: tea.MouseLeft})
+	updated, _ = model.Update(tea.MouseClickMsg{X: 2, Y: firstTargetY(model) + 1, Button: tea.MouseLeft})
 	model = updated.(Model)
 	if model.Cursor != 2 {
 		t.Fatalf("repeated directory click cursor = %d, want 2", model.Cursor)
@@ -869,9 +872,8 @@ func TestMouseClickDirectoryRowAccountsForViewportOffset(t *testing.T) {
 	model.Height = 20
 	model.DirectoryOffset = 5
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
 	panelHeight, _, _ := model.panelDimensions(model.Width, model.Height)
-	lastVisibleRow := panelHeight - 6
+	lastVisibleRow := panelHeight - theme.PanelChromeHeight - model.directoryHeadRows() - 1
 	for _, tt := range []struct {
 		name       string
 		row        int
@@ -882,7 +884,7 @@ func TestMouseClickDirectoryRowAccountsForViewportOffset(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			current := model
-			updated, _ := current.Update(tea.MouseClickMsg{X: 2, Y: panelTop + 3 + tt.row, Button: tea.MouseLeft})
+			updated, _ := current.Update(tea.MouseClickMsg{X: 2, Y: firstTargetY(model) + tt.row, Button: tea.MouseLeft})
 			current = updated.(Model)
 			if current.Cursor != tt.wantCursor || current.DirectoryOffset != 5 {
 				t.Fatalf("click row %d = cursor %d, offset %d; want cursor %d, offset 5", tt.row, current.Cursor, current.DirectoryOffset, tt.wantCursor)
@@ -903,7 +905,7 @@ func TestMouseClickDirectoryRowKeepsActiveFilter(t *testing.T) {
 	model.Filter = "api"
 	model.Cursor = 1
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	updated, _ := model.Update(tea.MouseClickMsg{X: 2, Y: panelTop + 3, Button: tea.MouseLeft})
 	model = updated.(Model)
 
@@ -934,8 +936,7 @@ func TestMouseClickDirectoryRowInSinglePaneLayouts(t *testing.T) {
 			model.Zoom = tt.zoom
 			model.Focus = FocusCommand
 
-			panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
-			updated, _ := model.Update(tea.MouseClickMsg{X: model.Width - 2, Y: panelTop + 4, Button: tea.MouseLeft})
+			updated, _ := model.Update(tea.MouseClickMsg{X: model.Width - 2, Y: firstTargetY(model) + 1, Button: tea.MouseLeft})
 			model = updated.(Model)
 			if model.Focus != FocusTargets || model.Cursor != 1 {
 				t.Fatalf("single-pane directory click = focus %v, cursor %d; want tasks, 1", model.Focus, model.Cursor)
@@ -954,17 +955,16 @@ func TestMouseClickNonDirectoryAreaOnlyFocusesTasks(t *testing.T) {
 	model.Focus = FocusLogs
 	model.Cursor = 1
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	panelTop := model.panelTop()
 	panelHeight, _, _ := model.panelDimensions(model.Width, model.Height)
 	for _, tt := range []struct {
 		name string
 		x    int
 		y    int
 	}{
-		{name: "top border", x: 2, y: panelTop},
-		{name: "header", x: 2, y: panelTop + 1},
-		{name: "scroll label", x: 2, y: panelTop + 2},
-		{name: "target row border", x: 0, y: panelTop + 3},
+		{name: "title", x: 2, y: panelTop},
+		{name: "head row", x: 2, y: panelTop + 1},
+		{name: "target row margin", x: 0, y: firstTargetY(model)},
 		{name: "empty area", x: 2, y: panelTop + panelHeight - 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -987,15 +987,15 @@ func TestMouseClickDirectoryRowIgnoresOtherButtonsAndModifiers(t *testing.T) {
 	model.Height = 26
 	model.Focus = FocusLogs
 
-	panelTop := strings.Count(model.renderPanelPrefix(model.Width), "\n")
+	y := firstTargetY(model) + 1
 	for _, tt := range []struct {
 		name  string
 		click tea.MouseClickMsg
 	}{
-		{name: "middle button", click: tea.MouseClickMsg{X: 2, Y: panelTop + 4, Button: tea.MouseMiddle}},
-		{name: "shift left click", click: tea.MouseClickMsg{X: 2, Y: panelTop + 4, Button: tea.MouseLeft, Mod: tea.ModShift}},
-		{name: "alt left click", click: tea.MouseClickMsg{X: 2, Y: panelTop + 4, Button: tea.MouseLeft, Mod: tea.ModAlt}},
-		{name: "ctrl left click", click: tea.MouseClickMsg{X: 2, Y: panelTop + 4, Button: tea.MouseLeft, Mod: tea.ModCtrl}},
+		{name: "middle button", click: tea.MouseClickMsg{X: 2, Y: y, Button: tea.MouseMiddle}},
+		{name: "shift left click", click: tea.MouseClickMsg{X: 2, Y: y, Button: tea.MouseLeft, Mod: tea.ModShift}},
+		{name: "alt left click", click: tea.MouseClickMsg{X: 2, Y: y, Button: tea.MouseLeft, Mod: tea.ModAlt}},
+		{name: "ctrl left click", click: tea.MouseClickMsg{X: 2, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			updated, _ := model.Update(tt.click)
@@ -1007,24 +1007,28 @@ func TestMouseClickDirectoryRowIgnoresOtherButtonsAndModifiers(t *testing.T) {
 	}
 }
 
-func TestPaneFocusAccountsForPersistentContextAndOptionalFilterRows(t *testing.T) {
+func TestPaneFocusStartsBelowTheRunHeaderAndIgnoresTheFilterRow(t *testing.T) {
 	model := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api"}}})
 	model.Width = 120
 	model.Height = 26
 
-	if _, hit := model.paneFocusAt(1, 0); hit {
-		t.Fatal("persistent context row should not hit background panel")
+	top := model.panelTop()
+	for y := range top {
+		if _, hit := model.paneFocusAt(1, y); hit {
+			t.Fatalf("row %d above the cards should not hit a pane", y)
+		}
 	}
-	if focus, hit := model.paneFocusAt(1, 1); !hit || focus != FocusTargets {
-		t.Fatalf("first panel row below context = (%v, %t), want tasks hit", focus, hit)
+	if focus, hit := model.paneFocusAt(1, top); !hit || focus != FocusTargets {
+		t.Fatalf("first card row = (%v, %t), want tasks hit", focus, hit)
 	}
 
+	// The filter is edited inside the targets card: the cards do not move.
 	model.Focus = FocusFilter
-	if _, hit := model.paneFocusAt(1, 0); hit {
-		t.Fatal("filter row should not hit background panel")
+	if model.panelTop() != top {
+		t.Fatalf("filter moved the cards from row %d to %d", top, model.panelTop())
 	}
-	if focus, hit := model.paneFocusAt(1, 4); !hit || focus != FocusTargets {
-		t.Fatalf("first panel row below filter = (%v, %t), want tasks hit", focus, hit)
+	if focus, hit := model.paneFocusAt(1, top); !hit || focus != FocusTargets {
+		t.Fatalf("first card row while filtering = (%v, %t), want tasks hit", focus, hit)
 	}
 }
 
@@ -1117,17 +1121,17 @@ func TestViewEnablesMouseCellMotion(t *testing.T) {
 }
 
 func TestFooterIsContextual(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	tasksFooter := stripANSI(model.renderFooter(120))
 	if got := len(strings.Split(tasksFooter, "\n")); got != 1 {
 		t.Fatalf("tasks footer lines = %d, want 1:\n%s", got, tasksFooter)
 	}
-	wantTasksFooter := "[:] Command  [space] Select  [f/r/o] Status  [O] Options  [x] Cancel  [tab] Output  [?] Help  [q] Quit"
+	wantTasksFooter := "[enter] run  [space] select  [/] filter  [:] command  [f/r/o] status  [x] cancel  [tab] output  [?] help  [q] quit"
 	if got := strings.TrimSpace(tasksFooter); got != wantTasksFooter {
 		t.Fatalf("tasks footer = %q, want %q", got, wantTasksFooter)
 	}
 	normalizedTasksFooter := strings.Join(strings.Fields(tasksFooter), " ")
-	for _, want := range []string{"[:] Command", "[space] Select", "[f/r/o] Status", "[O] Options", "[x] Cancel", "[tab] Output", "[?] Help", "[q] Quit"} {
+	for _, want := range []string{"[enter] run", "[:] command", "[space] select", "[/] filter", "[f/r/o] status", "[x] cancel", "[tab] output", "[?] help", "[q] quit"} {
 		if !strings.Contains(normalizedTasksFooter, want) {
 			t.Fatalf("tasks footer should contain %q:\n%s", want, tasksFooter)
 		}
@@ -1141,7 +1145,7 @@ func TestFooterIsContextual(t *testing.T) {
 	if got := len(strings.Split(compactTasksFooter, "\n")); got != 1 {
 		t.Fatalf("compact tasks footer lines = %d, want 1:\n%s", got, compactTasksFooter)
 	}
-	wantCompactTasksFooter := "[:] Cmd  [space] Sel  [f/r/o] Stat  [O] Opts  [tab] Pane  [?] Help  [q] Quit"
+	wantCompactTasksFooter := "[enter] run  [space] sel  [/] filter  [:] cmd  [tab] out  [?] help  [q] quit"
 	if got := strings.TrimSpace(compactTasksFooter); got != wantCompactTasksFooter {
 		t.Fatalf("80-column tasks footer = %q, want %q", got, wantCompactTasksFooter)
 	}
@@ -1150,11 +1154,11 @@ func TestFooterIsContextual(t *testing.T) {
 	}
 	narrowTasksFooter := stripANSI(model.renderFooter(60))
 	normalizedNarrowFooter := strings.Join(strings.Fields(narrowTasksFooter), " ")
-	wantNarrowFooter := "[space] Sel  [f/r/o]  [O] Op  [tab] Out  [?] Help  [q] Quit"
+	wantNarrowFooter := "[enter] run  [space] sel  [tab] out  [?] help  [q] quit"
 	if got := strings.TrimSpace(narrowTasksFooter); got != wantNarrowFooter {
 		t.Fatalf("60-column tasks footer = %q, want %q", got, wantNarrowFooter)
 	}
-	for _, want := range []string{"[space] Sel", "[f/r/o]", "[O] Op", "[tab] Out", "[?] Help", "[q] Quit"} {
+	for _, want := range []string{"[enter] run", "[space] sel", "[tab] out", "[?] help", "[q] quit"} {
 		if !strings.Contains(normalizedNarrowFooter, want) {
 			t.Fatalf("narrow tasks footer should contain %q:\n%s", want, narrowTasksFooter)
 		}
@@ -1168,7 +1172,7 @@ func TestFooterIsContextual(t *testing.T) {
 
 	model.Status["api"] = core.StatusFailed
 	failedFooter := stripANSI(model.renderFooter(120))
-	if !strings.Contains(strings.Join(strings.Fields(failedFooter), " "), "[R] Failed") {
+	if !strings.Contains(strings.Join(strings.Fields(failedFooter), " "), "[R] failed") {
 		t.Fatalf("failed footer should expose rerun failed shortcut:\n%s", failedFooter)
 	}
 
@@ -1176,23 +1180,23 @@ func TestFooterIsContextual(t *testing.T) {
 	model.Targets = append(model.Targets, core.Target{ID: "web", RelPath: "web", Selected: true})
 	model.Status["web"] = core.StatusFailed
 	activeFooter := stripANSI(model.renderFooter(120))
-	if strings.Contains(strings.Join(strings.Fields(activeFooter), " "), "[R] Failed") {
+	if strings.Contains(strings.Join(strings.Fields(activeFooter), " "), "[R] failed") {
 		t.Fatalf("active footer should hide rerun failed while work is active:\n%s", activeFooter)
 	}
-	if !strings.Contains(strings.Join(strings.Fields(activeFooter), " "), "[q] Quit") {
+	if !strings.Contains(strings.Join(strings.Fields(activeFooter), " "), "[q] quit") {
 		t.Fatalf("active footer should keep quit hint visible:\n%s", activeFooter)
 	}
 
-	filterModel := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	filterModel := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	filterModel.Focus = FocusFilter
 	filterFooter := stripANSI(filterModel.renderFooter(120))
-	for _, want := range []string{"[type] Fuzzy", "['] Exact", "[left/right] Edit", "[up/down] History", "[ctrl+u] Clear", "[enter/esc] Tasks", "[?] Help"} {
+	for _, want := range []string{"[type] fuzzy", "['] exact", "[left/right] edit", "[up/down] history", "[ctrl+u] clear", "[enter/esc] tasks", "[?] help"} {
 		if !strings.Contains(strings.Join(strings.Fields(filterFooter), " "), want) {
 			t.Fatalf("filter footer should contain %q:\n%s", want, filterFooter)
 		}
 	}
 	compactFilterFooter := stripANSI(filterModel.renderFooter(80))
-	for _, want := range []string{"[type]", "[left/right]", "[up/down]", "[ctrl+u]", "[enter/esc]", "[?]"} {
+	for _, want := range []string{"[left/right] edit", "[up/down] hist", "[ctrl+u] clear", "[enter/esc] tasks", "[?] help"} {
 		if !strings.Contains(strings.Join(strings.Fields(compactFilterFooter), " "), want) {
 			t.Fatalf("compact filter footer should contain %q:\n%s", want, compactFilterFooter)
 		}
@@ -1203,33 +1207,33 @@ func TestFooterIsContextual(t *testing.T) {
 	filterModel.Focus = FocusTargets
 	filterModel.Filter = "api"
 	filteredTasksFooter := stripANSI(filterModel.renderFooter(120))
-	if !strings.Contains(strings.Join(strings.Fields(filteredTasksFooter), " "), "[esc] Clear filter") {
+	if !strings.Contains(strings.Join(strings.Fields(filteredTasksFooter), " "), "[esc] clear filter") {
 		t.Fatalf("filtered task footer should expose filter clearing shortcut:\n%s", filteredTasksFooter)
 	}
-	if !strings.Contains(strings.Join(strings.Fields(filteredTasksFooter), " "), "[space] Select") {
+	if !strings.Contains(strings.Join(strings.Fields(filteredTasksFooter), " "), "[space] select") {
 		t.Fatalf("filtered task footer should preserve selection shortcut:\n%s", filteredTasksFooter)
 	}
 
-	historyModel := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	historyModel := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	historyModel.ShowHistory = true
 	emptyHistoryFooter := stripANSI(historyModel.renderFooter(120))
 	normalizedEmptyHistoryFooter := strings.Join(strings.Fields(emptyHistoryFooter), " ")
-	if !strings.Contains(normalizedEmptyHistoryFooter, "No run") || strings.Contains(normalizedEmptyHistoryFooter, "[enter] Inspect") {
+	if !strings.Contains(normalizedEmptyHistoryFooter, "no run") || strings.Contains(normalizedEmptyHistoryFooter, "[enter] inspect") {
 		t.Fatalf("empty history footer should not promise reuse:\n%s", emptyHistoryFooter)
 	}
 	historyModel.History = []string{"go test"}
 	historyModel.HistoryTab = historyTabCommands
 	historyFooter := stripANSI(historyModel.renderFooter(120))
-	if !strings.Contains(strings.Join(strings.Fields(historyFooter), " "), "[enter] Reuse") {
+	if !strings.Contains(strings.Join(strings.Fields(historyFooter), " "), "[enter] reuse") {
 		t.Fatalf("history footer should expose reuse when selectable:\n%s", historyFooter)
 	}
-	for _, line := range strings.Split(stripANSIForWidth(historyModel.renderFooter(140)), "\n") {
+	for _, line := range strings.Split(ansi.Strip(historyModel.renderFooter(140)), "\n") {
 		if got := lipgloss.Width(line); got != 140 {
 			t.Fatalf("history footer line width = %d, want 140:\n%s", got, line)
 		}
 	}
 
-	commandModel := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	commandModel := NewModel(Options{Theme: ansi16Theme(), Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	commandModel.openCommandOverlay()
 	commandFooter := stripANSI(commandModel.renderFooter(80))
 	for _, want := range []string{"enter", "esc", "up/down", "?"} {
@@ -1245,7 +1249,7 @@ func TestFooterIsContextual(t *testing.T) {
 		t.Fatalf("compact command footer width = %d:\n%s", got, commandFooter)
 	}
 
-	logsModel := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	logsModel := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	logsModel.Focus = FocusLogs
 	logsFooter := stripANSI(logsModel.renderFooter(80))
 	for _, want := range []string{"pgup/pgdn", "f", "tab", "?", "q"} {
@@ -1321,19 +1325,20 @@ func footerTextColumn(line string, text string) int {
 	return lipgloss.Width(line[:index])
 }
 
-func TestFooterShortcutColorsUseTrueColorAndInheritedBackground(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
-	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+func TestFooterShortcutColorsUseThemeAndInheritedBackground(t *testing.T) {
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	footer := model.renderFooter(80)
 
 	for _, want := range []string{
-		"\x1b[38;2;224;224;224m",
-		"\x1b[38;2;196;181;253m",
-		"\x1b[1m[space]",
+		model.th.Text.Key.Render("[space]"),
+		sgrPrefix(model.th.Text.Muted),
 	} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("footer should contain ANSI sequence %q:\n%q", want, footer)
 		}
+	}
+	if !model.th.Text.Key.GetBold() {
+		t.Fatal("shortcut keys should be bold")
 	}
 	if containsANSIBackground(footer) {
 		t.Fatalf("footer should inherit terminal background:\n%q", footer)
@@ -1341,36 +1346,22 @@ func TestFooterShortcutColorsUseTrueColorAndInheritedBackground(t *testing.T) {
 }
 
 func TestNonSelectionChromeInheritsTerminalBackground(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
-	styles := map[string]lipgloss.Style{
-		"command prompt": commandPromptStyle,
-		"overlay title":  overlayTitleStyle,
-		"error message":  errorBarStyle,
-		"running row":    rowRunningStyle,
-	}
-	for name, style := range styles {
-		background := style.GetBackground()
-		if _, inherited := background.(lipgloss.NoColor); !inherited {
-			t.Errorf("%s defines explicit background %T %v", name, background, background)
-		}
-	}
-
-	model := NewModel(Options{Command: "echo ok"})
+	model := NewModel(Options{Command: "echo ok", Theme: ansi16Theme()})
 	model.Width = 100
 	model.Height = 24
 	model.Focus = FocusFilter
 
 	views := map[string]string{
-		"filter row":      model.renderSubHeader(100),
+		"filter row":      strings.Join(model.directoryHead(100), "\n"),
 		"footer":          model.renderFooter(100),
-		"command overlay": model.renderCommandOverlay(100, 20),
+		"command overlay": commandBarView(model, 100),
 	}
 	model.Focus = FocusTargets
 	model.RunError = "boom"
-	views["error message"] = model.renderDashboard(100)
+	views["error message"] = model.renderCounters(100)
 	model.RunError = ""
 	model.Notice = "saved"
-	views["notice message"] = model.renderDashboard(100)
+	views["notice message"] = model.renderCounters(100)
 
 	for name, rendered := range views {
 		if containsANSIBackground(rendered) {
@@ -1381,15 +1372,27 @@ func TestNonSelectionChromeInheritsTerminalBackground(t *testing.T) {
 
 var ansiSGRPattern = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
 
+// containsANSIBackground reports whether value sets a background color. The
+// components of an extended color (38/48/58 ; 2 ; r ; g ; b or ; 5 ; n) are
+// skipped so they are not mistaken for basic background codes.
 func containsANSIBackground(value string) bool {
 	for _, match := range ansiSGRPattern.FindAllStringSubmatch(value, -1) {
-		for _, parameter := range strings.Split(match[1], ";") {
-			code, err := strconv.Atoi(parameter)
+		parameters := strings.Split(match[1], ";")
+		for i := 0; i < len(parameters); i++ {
+			code, err := strconv.Atoi(parameters[i])
 			if err != nil {
 				continue
 			}
 			if code == 48 || code >= 40 && code <= 47 || code >= 100 && code <= 107 {
 				return true
+			}
+			if (code == 38 || code == 58) && i+1 < len(parameters) {
+				switch parameters[i+1] {
+				case "2":
+					i += 4
+				case "5":
+					i += 2
+				}
 			}
 		}
 	}
@@ -1417,12 +1420,14 @@ func TestContainsANSIBackground(t *testing.T) {
 }
 
 func TestFooterBracketsRemainVisibleWithoutColor(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
-	footer := strings.TrimSpace(model.renderFooter(80))
-	want := "[:] Cmd  [space] Sel  [f/r/o] Stat  [O] Opts  [tab] Pane  [?] Help  [q] Quit"
-	if footer != want {
-		t.Fatalf("plain footer = %q, want %q", footer, want)
+	model := NewModel(Options{Theme: monochromeTheme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	footer := model.renderFooter(80)
+	want := "[enter] run  [space] sel  [/] filter  [:] cmd  [tab] out  [?] help  [q] quit"
+	if got := strings.TrimSpace(ansi.Strip(footer)); got != want {
+		t.Fatalf("plain footer = %q, want %q", got, want)
+	}
+	if strings.Contains(footer, "[38;") || containsANSIBackground(footer) {
+		t.Fatalf("monochrome footer should not emit color: %q", footer)
 	}
 }
 
@@ -1470,7 +1475,7 @@ func TestHelpMentionsPaletteCommands(t *testing.T) {
 func TestHelpMentionsHistoryKeys(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	help := stripANSI(strings.Join(model.helpRows(), "\n"))
-	for _, want := range []string{"H open history", "[/] switch runs/commands", "/ search active tab", "enter inspect run or logs", "R rerun historical failures"} {
+	for _, want := range []string{"2/H open history", "[/] switch runs/commands", "/ search active tab", "enter inspect run or logs", "R rerun historical failures"} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("help should mention history key %q:\n%s", want, help)
 		}
@@ -1516,17 +1521,17 @@ func TestHelpRowsUseNarrowColumnLayout(t *testing.T) {
 }
 
 func TestFooterReflectsActiveOverlay(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 
 	model.ShowHelp = true
 	helpFooter := stripANSI(model.renderFooter(120))
 	normalizedHelpFooter := normalizeFooterText(helpFooter)
-	for _, want := range []string{"[?] Close", "[esc] Close", "[H] History"} {
+	for _, want := range []string{"[?] close", "[esc] close", "[2] history"} {
 		if !strings.Contains(normalizedHelpFooter, want) {
 			t.Fatalf("help footer should contain %q:\n%s", want, helpFooter)
 		}
 	}
-	if strings.Contains(normalizedHelpFooter, "[space] Select") {
+	if strings.Contains(normalizedHelpFooter, "[space] select") {
 		t.Fatalf("help footer should not show task actions:\n%s", helpFooter)
 	}
 
@@ -1534,7 +1539,7 @@ func TestFooterReflectsActiveOverlay(t *testing.T) {
 	model.ShowPalette = true
 	paletteFooter := stripANSI(model.renderFooter(120))
 	normalizedPaletteFooter := normalizeFooterText(paletteFooter)
-	for _, want := range []string{"[enter] Choose", "[up/down] Choose", "[ctrl+u] Clear", "[esc] Close"} {
+	for _, want := range []string{"[enter] choose", "[up/down] choose", "[ctrl+u] clear", "[esc] close"} {
 		if !strings.Contains(normalizedPaletteFooter, want) {
 			t.Fatalf("palette footer should contain %q:\n%s", want, paletteFooter)
 		}
@@ -1546,7 +1551,7 @@ func TestFooterReflectsActiveOverlay(t *testing.T) {
 	model.RunHistory = []history.RunEntry{{Command: "go test", Total: 1}}
 	historyFooter := stripANSI(model.renderFooter(120))
 	normalizedHistoryFooter := normalizeFooterText(historyFooter)
-	for _, want := range []string{"[enter] Inspect", "[r] Reuse", "[R] Rerun failed"} {
+	for _, want := range []string{"[enter] inspect", "[r] reuse", "[R] rerun failed"} {
 		if !strings.Contains(normalizedHistoryFooter, want) {
 			t.Fatalf("history footer should contain %q:\n%s", want, historyFooter)
 		}
@@ -1556,7 +1561,7 @@ func TestFooterReflectsActiveOverlay(t *testing.T) {
 	model.ConfirmCancelAll = true
 	cancelFooter := stripANSI(model.renderFooter(120))
 	normalizedCancelFooter := normalizeFooterText(cancelFooter)
-	for _, want := range []string{"[y] Confirm", "[enter] Confirm", "[n] Cancel", "[esc] Cancel"} {
+	for _, want := range []string{"[y] confirm", "[enter] confirm", "[n] cancel", "[esc] cancel"} {
 		if !strings.Contains(normalizedCancelFooter, want) {
 			t.Fatalf("cancel-all footer should contain %q:\n%s", want, cancelFooter)
 		}
@@ -1566,7 +1571,7 @@ func TestFooterReflectsActiveOverlay(t *testing.T) {
 	model.ConfirmQuit = true
 	quitFooter := stripANSI(model.renderFooter(120))
 	normalizedQuitFooter := normalizeFooterText(quitFooter)
-	for _, want := range []string{"[tab] Switch", "[enter] Choose", "[y] Yes", "[n] No", "[esc] Cancel"} {
+	for _, want := range []string{"[tab] switch", "[enter] choose", "[y] quit", "[n] stay", "[esc] stay"} {
 		if !strings.Contains(normalizedQuitFooter, want) {
 			t.Fatalf("quit footer should contain %q:\n%s", want, quitFooter)
 		}
@@ -1678,13 +1683,13 @@ func TestZoomTogglesFocusedPanel(t *testing.T) {
 		t.Fatalf("zoom/notice = %v/%q", model.Zoom, model.Notice)
 	}
 	tasksZoom := stripANSI(model.View().Content)
-	if strings.Contains(tasksZoom, "╭─ Output") {
+	if strings.Contains(tasksZoom, "OUTPUT") {
 		t.Fatalf("tasks zoom should hide output:\n%s", tasksZoom)
 	}
 
 	model.Focus = FocusLogs
 	logsZoom := stripANSI(model.View().Content)
-	if !strings.Contains(logsZoom, "╔═ Output") || strings.Contains(logsZoom, "╭─ Tasks") || strings.Contains(logsZoom, "╔═ Tasks") {
+	if !strings.Contains(logsZoom, "OUTPUT") || strings.Contains(logsZoom, "TARGETS") {
 		t.Fatalf("logs zoom should show only output:\n%s", logsZoom)
 	}
 	model, _ = updateKey(model, "z")
@@ -1700,12 +1705,12 @@ func TestCompactModeUsesSingleFocusedPanel(t *testing.T) {
 	}})
 	model, _ = updateWindowSize(model, 80, 24)
 	tasks := stripANSI(model.View().Content)
-	if strings.Contains(tasks, "╭─ Output") {
+	if strings.Contains(tasks, "OUTPUT") {
 		t.Fatalf("compact tasks should hide output:\n%s", tasks)
 	}
 	model.Focus = FocusLogs
 	output := stripANSI(model.View().Content)
-	if !strings.Contains(output, "╔═ Output") || strings.Contains(output, "╭─ Tasks") || strings.Contains(output, "╔═ Tasks") {
+	if !strings.Contains(output, "OUTPUT") || strings.Contains(output, "TARGETS") {
 		t.Fatalf("compact logs should show only output:\n%s", output)
 	}
 }
@@ -1723,7 +1728,7 @@ func TestModelFilterTextLimitsVisibleCursor(t *testing.T) {
 	if model.Cursor != 1 {
 		t.Fatalf("cursor = %d, want 1", model.Cursor)
 	}
-	if view := stripANSI(model.renderSubHeader(100)); !strings.Contains(view, "w") || model.filterCursor != 1 {
+	if view := stripANSI(strings.Join(model.directoryHead(100), "\n")); !strings.Contains(view, "w") || model.filterCursor != 1 {
 		t.Fatalf("filter focus should keep text and cursor position:\n%s", view)
 	}
 	model, _ = updateKey(model, " ")
@@ -1773,7 +1778,7 @@ func TestFilterInputEditsAtCursor(t *testing.T) {
 }
 
 func TestFilterFocusArrowsNavigateFilterHistory(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{
 		{ID: "api", RelPath: "api", Selected: true},
 		{ID: "web", RelPath: "web", Selected: true},
 		{ID: "worker", RelPath: "worker", Selected: true},
@@ -1793,19 +1798,19 @@ func TestFilterFocusArrowsNavigateFilterHistory(t *testing.T) {
 		t.Fatalf("older history recall = filter %q cursor %d", model.Filter, model.Cursor)
 	}
 	footer := stripANSI(model.renderFooter(120))
-	if !strings.Contains(normalizeFooterText(footer), "[up/down] History") {
+	if !strings.Contains(normalizeFooterText(footer), "[up/down] history") {
 		t.Fatalf("filter footer should mention arrow history navigation:\n%s", footer)
 	}
 }
 
 func TestTargetFooterShortcutLabels(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{
 		{ID: "api", RelPath: "api", Selected: true, Children: []string{"api/cmd"}},
 		{ID: "api/cmd", RelPath: "api/cmd", ParentID: "api", Depth: 2, Selected: true},
 	}})
 	footer := stripANSI(model.renderFooter(140))
 
-	for _, want := range []string{"[space] Select", "[f/r/o] Status", "[O] Options", "[x] Cancel", "[tab] Output", "[?] Help", "[q] Quit"} {
+	for _, want := range []string{"[space] select", "[f/r/o] status", "[/] filter", "[x] cancel", "[tab] output", "[?] help", "[q] quit"} {
 		if !strings.Contains(normalizeFooterText(footer), want) {
 			t.Fatalf("footer should contain %q:\n%s", want, footer)
 		}
@@ -1821,20 +1826,20 @@ func normalizeFooterText(footer string) string {
 	return strings.Join(strings.Fields(footer), " ")
 }
 
-func TestPanelPrefixShowsPersistentRunContextOutsideFilter(t *testing.T) {
+func TestRunTopShowsPersistentRunContext(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{
 		{ID: "api", RelPath: "api", Selected: true, Children: []string{"api/cmd"}},
 		{ID: "api/cmd", RelPath: "api/cmd", ParentID: "api", Depth: 2, Selected: true},
 	}})
 	model.Cursor = 1
-	prefix := stripANSI(model.renderPanelPrefix(140))
-	for _, want := range []string{"command: test", "targets: 2/2 selected", "mode: parallel", "workers: auto"} {
-		if !strings.Contains(prefix, want) {
-			t.Fatalf("panel prefix should keep run context %q visible:\n%s", want, prefix)
+	top := stripANSI(strings.Join(model.renderRunTop(140, 24), "\n"))
+	for _, want := range []string{"1 Run", "2 History", "3 Options", "test", "parallel", "workers auto", "fail-fast off", "2 of 2 selected", "ready"} {
+		if !strings.Contains(top, want) {
+			t.Fatalf("run top should keep run context %q visible:\n%s", want, top)
 		}
 	}
-	if strings.Count(prefix, "\n")+1 != 1 {
-		t.Fatalf("run context should use one row outside filter mode:\n%s", prefix)
+	if got := strings.Count(top, "\n") + 1; got != model.runTopRows(140, 24) {
+		t.Fatalf("run top rows = %d, want %d:\n%s", got, model.runTopRows(140, 24), top)
 	}
 }
 
@@ -1846,11 +1851,8 @@ func TestOverlaysUseFullPanelHeightWithoutRedundantRunContext(t *testing.T) {
 	model, _ = updateWindowSize(model, 120, 40)
 	model.ShowHelp = true
 
-	if prefix := model.renderPanelPrefix(120); prefix != "" {
-		t.Fatalf("overlay should replace redundant run context, got %q", stripANSI(prefix))
-	}
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"H open history", "[/] switch runs/commands", "/ search active tab"} {
+	for _, want := range []string{"2/H open history", "[/] switch runs/commands", "/ search active tab"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("120x40 help should retain %q when overlay is open:\n%s", want, view)
 		}
@@ -1860,31 +1862,32 @@ func TestOverlaysUseFullPanelHeightWithoutRedundantRunContext(t *testing.T) {
 	}
 }
 
-func TestSubHeaderIsEmptyOutsideFilter(t *testing.T) {
+func TestTargetsCardHeadGrowsOnlyWhileFiltering(t *testing.T) {
 	model := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
-	if rendered := model.renderSubHeader(80); rendered != "" {
-		t.Fatalf("non-filter subheader = %q, want empty", rendered)
+	if rows := model.directoryHead(80); len(rows) != 1 || strings.TrimSpace(stripANSI(rows[0])) != "" {
+		t.Fatalf("resting head = %q, want one blank row", rows)
+	}
+	model, _ = updateKey(model, "/")
+	if rows := model.directoryHead(80); len(rows) != 2 || len(rows) != model.directoryHeadRows() {
+		t.Fatalf("filter head = %q, want the input and one blank row", rows)
 	}
 }
 
-func TestFilterInputOmitsSlashAndPlaceholder(t *testing.T) {
+func TestFilterInputShowsPromptWithoutPlaceholder(t *testing.T) {
 	model := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model, _ = updateKey(model, "/")
 
 	empty := stripANSI(model.View().Content)
-	if strings.Contains(empty, "/ <filter>") {
-		t.Fatalf("empty filter input should not show slash or placeholder:\n%s", empty)
+	if strings.Contains(empty, "<filter>") {
+		t.Fatalf("empty filter input should not show a placeholder:\n%s", empty)
 	}
 
 	model, _ = updateKey(model, "a")
 	model, _ = updateKey(model, "p")
 	model, _ = updateKey(model, "i")
 	filled := stripANSI(model.View().Content)
-	if strings.Contains(filled, "/ api") {
-		t.Fatalf("filled filter input should not show slash:\n%s", filled)
-	}
-	if !strings.Contains(filled, "api") {
-		t.Fatalf("filled filter input should show text:\n%s", filled)
+	if !strings.Contains(filled, "/ api") {
+		t.Fatalf("filled filter input should show its prompt and text:\n%s", filled)
 	}
 }
 
@@ -1898,29 +1901,26 @@ func TestFilterInputDisplayGolden(t *testing.T) {
 	model, _ = updateKey(model, "i")
 	filled := strings.TrimRight(stripANSI(model.commandInputValue()), " ")
 
-	want, err := os.ReadFile("testdata/TestFilterInputDisplayGolden.golden")
+	got := "empty:\n" + empty + "\n\nfilled:\n" + filled
+	want, err := readGolden("testdata/TestFilterInputDisplayGolden.golden", got)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := "empty:\n" + empty + "\n\nfilled:\n" + filled
 	if got != strings.TrimRight(string(want), "\n") {
 		t.Fatalf("golden mismatch\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 }
 
 func TestOperatorLayoutUsesCompactPersistentChrome(t *testing.T) {
-	model := NewModel(Options{Command: "pnpm test", Workers: 4, Targets: []core.Target{
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "pnpm test", Workers: 4, Targets: []core.Target{
 		{ID: "api", RelPath: "api", Selected: true},
 		{ID: "web", RelPath: "web", Selected: true},
 	}})
 	model.Status["api"] = core.StatusRunning
 	model.Status["web"] = core.StatusFailed
 
-	prefix := stripANSI(strings.TrimSpace(model.renderPanelPrefix(120)))
-	if strings.Count(prefix, "\n") != 0 {
-		t.Fatalf("operator run context should use one row:\n%s", prefix)
-	}
-	for _, want := range []string{"command: pnpm test", "targets: 2/2 selected", "mode: parallel", "workers: 4"} {
+	prefix := stripANSI(strings.Join(model.renderRunTop(120, 24), "\n"))
+	for _, want := range []string{"pnpm test", "parallel", "workers 4", "1 running", "1 failed"} {
 		if !strings.Contains(prefix, want) {
 			t.Fatalf("operator run context should contain %q:\n%s", want, prefix)
 		}
@@ -1930,7 +1930,7 @@ func TestOperatorLayoutUsesCompactPersistentChrome(t *testing.T) {
 	if strings.Count(stripANSI(model.renderFooter(120)), "\n") != 0 {
 		t.Fatalf("footer should use one row:\n%s", footer)
 	}
-	for _, want := range []string{"[space] Select", "[f/r/o] Status", "[O] Options", "[x] Cancel", "[tab] Output", "[?] Help", "[q] Quit"} {
+	for _, want := range []string{"[space] select", "[f/r/o] status", "[/] filter", "[x] cancel", "[tab] output", "[?] help", "[q] quit"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("compact footer should contain %q:\n%s", want, footer)
 		}
@@ -1955,11 +1955,14 @@ func TestOperatorLayoutPlacesRunSummaryBelowPanelsAndFitsWindow(t *testing.T) {
 	if len(lines) != 32 {
 		t.Fatalf("operator layout lines = %d, want 32:\n%s", len(lines), view)
 	}
-	summary := "● 1 running · ◌ 1 queued · ✓ 1 ok · × 1 failed"
-	summaryIndex := strings.Index(view, summary)
-	panelsIndex := strings.LastIndex(view, "╯")
-	if summaryIndex < 0 || panelsIndex < 0 || summaryIndex < panelsIndex {
-		t.Fatalf("run summary should sit below panels:\n%s", view)
+	summaryIndex := strings.Index(view, "1 running")
+	for _, want := range []string{"1 running", "1 queued", "1 ok", "1 failed"} {
+		if !strings.Contains(lines[model.panelTop()-2], want) {
+			t.Fatalf("run summary should show %q above the cards:\n%s", want, view)
+		}
+	}
+	if panelsIndex := strings.Index(view, "TARGETS"); summaryIndex < 0 || panelsIndex < summaryIndex {
+		t.Fatalf("run summary should sit above the cards:\n%s", view)
 	}
 }
 
@@ -1986,10 +1989,10 @@ func TestCommandFocusAcceptsSlashAndSpace(t *testing.T) {
 	if model.Focus != FocusCommand {
 		t.Fatalf("focus = %v, want command", model.Focus)
 	}
-	if view := stripANSI(model.renderCommandOverlay(100, 20)); !strings.Contains(view, "./sh -c") {
+	if view := stripANSI(commandBarView(model, 100)); !strings.Contains(view, "./sh -c") {
 		t.Fatalf("command overlay should show command input:\n%s", view)
 	}
-	if view := model.renderCommandOverlay(100, 20); model.commandCursor != len([]rune(model.Command)) {
+	if view := commandBarView(model, 100); model.commandCursor != len([]rune(model.Command)) {
 		t.Fatalf("command overlay should show terminal cursor:\n%s", stripANSI(view))
 	}
 	model, _ = updateKey(model, "ctrl+u")
@@ -2007,7 +2010,7 @@ func TestCommandFocusShowsTrailingSpaceImmediately(t *testing.T) {
 	model = typeText(model, "echo")
 	model, _ = updateSpecialKey(model, tea.KeySpace)
 
-	view := model.renderCommandOverlay(100, 20)
+	view := commandBarView(model, 100)
 	if !strings.Contains(stripANSI(view), "echo  ") || model.Command != "echo " || model.commandCursor != len([]rune(model.Command)) {
 		t.Fatalf("command focus should show cursor after trailing space:\n%s", stripANSI(view))
 	}
@@ -2123,7 +2126,7 @@ func TestModelFilterKeepsParentContext(t *testing.T) {
 	if model.Cursor != 1 {
 		t.Fatalf("cursor = %d, want direct matching child", model.Cursor)
 	}
-	if panel := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n")); !strings.Contains(panel, "showing 1-2 of 2") {
+	if panel := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n")); !strings.Contains(panel, "1 of 3 shown") {
 		t.Fatalf("directory panel should show filtered visible range:\n%s", panel)
 	}
 }
@@ -2145,7 +2148,7 @@ func TestFilterMatchNavigationSkipsContextParents(t *testing.T) {
 	if model.Cursor != 2 {
 		t.Fatalf("cursor = %d, want next direct match, skipping parent context", model.Cursor)
 	}
-	if panel := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n")); !strings.Contains(panel, "showing 1-3 of 3") {
+	if panel := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n")); !strings.Contains(panel, "2 of 4 shown") {
 		t.Fatalf("directory panel should show filtered visible range:\n%s", panel)
 	}
 }
@@ -2218,7 +2221,7 @@ func TestTargetRegexFilterNavigatesAndSelectsDirectMatches(t *testing.T) {
 }
 
 func TestInvalidTargetRegexStaysInEditorAndShowsError(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model.Focus = FocusFilter
 	model = typeText(model, `re:[`)
 
@@ -2373,7 +2376,7 @@ func TestFilterRevealsMatchesInsideFoldedParents(t *testing.T) {
 	if model.Cursor != 1 {
 		t.Fatalf("cursor = %d, want folded child match", model.Cursor)
 	}
-	if panel := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n")); !strings.Contains(panel, "showing 1-2 of 2") {
+	if panel := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n")); !strings.Contains(panel, "1 of 3 shown") {
 		t.Fatalf("directory panel should include folded child match:\n%s", panel)
 	}
 }
@@ -2420,13 +2423,13 @@ func TestDirectoryPanelScrollsToCursor(t *testing.T) {
 	}
 
 	view := stripANSI(model.render())
-	if !strings.Contains(view, "› [●]") || !strings.Contains(view, "svc-o") {
+	if !strings.Contains(view, "▌ ◆") || !strings.Contains(view, "svc-o") {
 		t.Fatalf("directory panel should scroll focused row into view:\n%s", view)
 	}
 	if strings.Contains(view, "svc-a") {
 		t.Fatalf("directory panel should scroll past first rows:\n%s", view)
 	}
-	for _, want := range []string{"showing", "of 18", "↑", "↓"} {
+	for _, want := range []string{"18 of 18", model.th.Sym.Scroll(true, true)} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("directory panel should show scroll marker %q:\n%s", want, view)
 		}
@@ -2439,7 +2442,7 @@ func TestDirectoryPanelShowsRangeWithoutScrollMarkersWhenFullyVisible(t *testing
 		{ID: "web", RelPath: "web", Selected: true},
 	}})
 	view := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n"))
-	if !strings.Contains(view, "showing 1-2 of 2 •") {
+	if !strings.Contains(view, "2 of 2") || strings.ContainsAny(view, "↑↓↕") {
 		t.Fatalf("directory panel should show full visible range:\n%s", view)
 	}
 }
@@ -2452,67 +2455,70 @@ func TestDirectoryPanelRangeMatchesRenderedRows(t *testing.T) {
 	}
 	model := NewModel(Options{Command: "test", Targets: targets})
 	view := stripANSI(strings.Join(model.renderDirectoryPanel(80, 8), "\n"))
-	if !strings.Contains(view, "showing 1-3 of 8 ↓") {
+	if !strings.Contains(view, "8 of 8 · 1-5 ↓") {
 		t.Fatalf("directory panel range should match rendered target rows:\n%s", view)
 	}
-	if count := strings.Count(view, "svc-"); count != 3 {
-		t.Fatalf("rendered target rows = %d, want 3:\n%s", count, view)
+	if count := strings.Count(view, "svc-"); count != 5 {
+		t.Fatalf("rendered target rows = %d, want 5:\n%s", count, view)
 	}
 }
 
-func TestDirectoryPanelHeaderIsSelfExplanatory(t *testing.T) {
+func TestTargetsCardShowsColumnHeaderOnlyWithChanges(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 
-	wide := stripANSI(strings.Join(model.renderDirectoryPanel(80, 10), "\n"))
-	for _, want := range []string{"DIRECTORY", "STATUS", "TIME"} {
-		if !strings.Contains(wide, want) {
-			t.Fatalf("wide task header should contain %q:\n%s", want, wide)
+	card := stripANSI(strings.Join(model.renderDirectoryPanel(80, 10), "\n"))
+	for _, want := range []string{"TARGETS", "1 of 1", "/ filter", "api", "idle"} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("targets card should contain %q:\n%s", want, card)
 		}
 	}
-	for _, unwanted := range []string{"RUN", "FOLD", "SEL"} {
-		if strings.Contains(wide, unwanted) {
-			t.Fatalf("wide task header should not contain %q:\n%s", unwanted, wide)
+	for _, unwanted := range []string{"DIRECTORY", "STATUS", "RUN", "FOLD", "SEL"} {
+		if strings.Contains(card, unwanted) {
+			t.Fatalf("targets card should not label self-explanatory columns with %q:\n%s", unwanted, card)
 		}
 	}
 
-	compact := stripANSI(model.taskHeader(46))
+	compact := stripANSI(model.taskHeader(80))
 	for _, want := range []string{"DIRECTORY", "STATUS", "TIME"} {
 		if !strings.Contains(compact, want) {
-			t.Fatalf("compact task header should contain %q:\n%s", want, compact)
+			t.Fatalf("changes header should contain %q:\n%s", want, compact)
 		}
 	}
-	for _, unwanted := range []string{"RUN", "FOLD", "SEL"} {
-		if strings.Contains(compact, unwanted) {
-			t.Fatalf("compact task header should not contain %q:\n%s", unwanted, compact)
-		}
-	}
-	if got := maxLineWidth(compact); got > 46 {
-		t.Fatalf("compact task header width = %d:\n%s", got, compact)
+	if got := maxLineWidth(compact); got > 80 {
+		t.Fatalf("changes header width = %d:\n%s", got, compact)
 	}
 }
 
 func TestTargetRowsAlignStatusAndTimeColumns(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
-	now := time.Date(2026, 9, 8, 12, 0, 4, 0, time.UTC)
+	model := NewModel(Options{Command: "test", Targets: []core.Target{
+		{ID: "api", RelPath: "api", Selected: true},
+		{ID: "a-much-longer-name", RelPath: "a-much-longer-name"},
+	}})
+	now := time.Date(2026, 9, 8, 12, 0, 14, 0, time.UTC)
 	model.now = func() time.Time { return now }
 	model.Status["api"] = core.StatusRunning
 	model.TargetStarted["api"] = now.Add(-3400 * time.Millisecond)
-	width := 60
-	header := stripANSI(model.taskHeader(width))
-	row := stripANSI(model.renderTargetRow(0, model.Targets[0], width))
-	headerIndex := strings.Index(header, "STATUS")
-	statusIndex := strings.Index(row, model.statusLabel(core.StatusRunning))
-	if headerIndex < 0 || statusIndex < 0 || lipgloss.Width(header[:headerIndex]) != lipgloss.Width(row[:statusIndex]) {
-		t.Fatalf("status column header=%d row=%d\n%s\n%s", headerIndex, statusIndex, header, row)
+	model.Status["a-much-longer-name"] = core.StatusSucceeded
+	model.TargetStarted["a-much-longer-name"] = now.Add(-13 * time.Second)
+	model.TargetEnded["a-much-longer-name"] = now.Add(-1 * time.Second)
+	const width = 60
+	first := stripANSI(model.renderTargetRow(0, model.Targets[0], width))
+	second := stripANSI(model.renderTargetRow(1, model.Targets[1], width))
+	column := func(row, text string) int {
+		index := strings.Index(row, text)
+		if index < 0 {
+			t.Fatalf("row should contain %q:\n%s", text, row)
+		}
+		return lipgloss.Width(row[:index])
 	}
-	prefix := strings.Replace(row[:statusIndex], "[●]", "", 1)
-	if strings.Contains(prefix, "●") || strings.Contains(prefix, "○") {
-		t.Fatalf("target row should not include status marker before status column:\n%s", row)
+	if a, b := column(first, model.statusLabel(core.StatusRunning)), column(second, model.statusLabel(core.StatusSucceeded)); a != b {
+		t.Fatalf("status columns = %d and %d\n%s\n%s", a, b, first, second)
 	}
-	headerTimeIndex := strings.Index(header, "TIME")
-	rowTimeIndex := strings.Index(row, "3s")
-	if headerTimeIndex < 0 || rowTimeIndex < 0 || lipgloss.Width(header[:headerTimeIndex+len("TIME")]) != lipgloss.Width(row[:rowTimeIndex+len("3s")]) {
-		t.Fatalf("time column should be right aligned, header=%d row=%d\n%s\n%s", headerTimeIndex, rowTimeIndex, header, row)
+	if a, b := column(first, "3s")+len("3s"), column(second, "12s")+len("12s"); a != b {
+		t.Fatalf("time columns should be right aligned, end at %d and %d\n%s\n%s", a, b, first, second)
+	}
+	if prefix := first[:strings.Index(first, model.statusLabel(core.StatusRunning))]; strings.ContainsAny(prefix, "●○") {
+		t.Fatalf("target row should not include a status marker before the status column:\n%s", first)
 	}
 }
 
@@ -2524,7 +2530,7 @@ func TestTargetRowShowsLiveExecutionDuration(t *testing.T) {
 	model.TargetStarted["api"] = now.Add(-3400 * time.Millisecond)
 
 	row := stripANSI(model.renderTargetRow(0, model.Targets[0], 46))
-	if !strings.Contains(row, "running") || !strings.HasSuffix(row, "     3s") {
+	if !strings.Contains(row, "running") || !strings.Contains(row, "     3s") {
 		t.Fatalf("running target should show live duration:\n%s", row)
 	}
 }
@@ -2539,7 +2545,7 @@ func TestTargetRowFreezesTerminalExecutionDuration(t *testing.T) {
 	model.TargetEnded["api"] = started.Add(4 * time.Second)
 
 	row := stripANSI(model.renderTargetRow(0, model.Targets[0], 46))
-	if !strings.Contains(row, "ok") || !strings.HasSuffix(row, "     4s") {
+	if !strings.Contains(row, "ok") || !strings.Contains(row, "     4s") {
 		t.Fatalf("completed target should show frozen duration:\n%s", row)
 	}
 	if strings.Contains(row, "10s") {
@@ -2586,7 +2592,7 @@ func TestTargetTreeUsesDepthIndentation(t *testing.T) {
 		t.Fatalf("depth-three target indentation = %q, want four spaces", got)
 	}
 	view := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n"))
-	if strings.ContainsAny(view, "├└│─") {
+	if strings.ContainsAny(view, "├└") {
 		t.Fatalf("target tree should use indentation without connector glyphs:\n%s", view)
 	}
 	if strings.ContainsAny(view, "📁📂") {
@@ -2628,16 +2634,11 @@ func TestTargetRowsKeepSelectionHighlightUnderFocus(t *testing.T) {
 	if !strings.Contains(focusedSelected, "\x1b[1;") && !strings.Contains(focusedSelected, "\x1b[1m") {
 		t.Fatalf("focused selected target should keep selected emphasis:\n%q", focusedSelected)
 	}
-	if unfocusedSelected == stripANSI(unfocusedSelected) || !strings.Contains(stripANSI(unfocusedSelected), "[●]") {
+	if unfocusedSelected == stripANSI(unfocusedSelected) || !strings.Contains(stripANSI(unfocusedSelected), "◆") {
 		t.Fatalf("unfocused selected target should keep explicit selected marker:\n%q", unfocusedSelected)
 	}
-	if !noColorEnabled() {
-		if selectedStyle.GetForeground() != runnyTheme.fgEmphasis {
-			t.Fatalf("selected marker foreground = %v, want white emphasis %v", selectedStyle.GetForeground(), runnyTheme.fgEmphasis)
-		}
-		if selectedStyle.GetForeground() == runnyTheme.success {
-			t.Fatal("selected marker should not use success green")
-		}
+	if strings.Contains(unfocusedSelected, sgrPrefix(model.th.Text.Success)+"◆") {
+		t.Fatal("selected marker should not use success green")
 	}
 }
 
@@ -2645,27 +2646,26 @@ func TestTargetStatusColorsSurviveSelectionAndFocus(t *testing.T) {
 	tests := []struct {
 		name   string
 		status core.Status
-		color  string
+		tone   theme.Tone
 	}{
-		{name: "running", status: core.StatusRunning, color: "#FBBF24"},
-		{name: "ok", status: core.StatusSucceeded, color: "#4ADE80"},
-		{name: "failed", status: core.StatusFailed, color: "#FB7185"},
+		{name: "running", status: core.StatusRunning, tone: theme.ToneInfo},
+		{name: "ok", status: core.StatusSucceeded, tone: theme.ToneSuccess},
+		{name: "failed", status: core.StatusFailed, tone: theme.ToneError},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := statusStyles[tt.status].GetForeground(); got != tuiColor(tt.color) {
-				t.Fatalf("%s foreground = %v, want %v", tt.name, got, tuiColor(tt.color))
-			}
-			if background := statusStyles[tt.status].GetBackground(); background != nil {
-				if _, inherited := background.(lipgloss.NoColor); !inherited {
-					t.Fatalf("%s status defines background %T %v", tt.name, background, background)
-				}
-			}
 			model := NewModel(Options{Command: "test", Targets: []core.Target{
 				{ID: "focused", RelPath: "focused", Selected: true},
 				{ID: "selected", RelPath: "selected", Selected: true},
 			}})
+			if got := model.statusView(tt.status).tone; got != tt.tone {
+				t.Fatalf("%s tone = %v, want %v", tt.name, got, tt.tone)
+			}
+			want := model.renderRowStatus(tt.status)
+			if !strings.HasPrefix(want, sgrPrefix(model.th.Tone(tt.tone, true))) || containsANSIBackground(want) {
+				t.Fatalf("%s status should use its tone on the inherited background: %q", tt.name, want)
+			}
 			model.Status["focused"] = tt.status
 			model.Status["selected"] = tt.status
 			model.Cursor = 0
@@ -2674,7 +2674,6 @@ func TestTargetStatusColorsSurviveSelectionAndFocus(t *testing.T) {
 				"focused":  model.renderTargetRow(0, model.Targets[0], 70),
 				"selected": model.renderTargetRow(1, model.Targets[1], 70),
 			} {
-				want := model.renderRowStatus(tt.status)
 				if !strings.Contains(row, want) {
 					t.Fatalf("%s %s row missing semantic status rendering: %q", name, tt.name, row)
 				}
@@ -2684,27 +2683,28 @@ func TestTargetStatusColorsSurviveSelectionAndFocus(t *testing.T) {
 }
 
 func TestNavigationHighlightDiffersFromSelectionHighlight(t *testing.T) {
-	selectedModel := NewModel(Options{Command: "test", Targets: []core.Target{
-		{ID: "api", RelPath: "api", Selected: true},
-		{ID: "web", RelPath: "web"},
-	}})
-	selectedModel.Cursor = 1
+	for _, th := range []*theme.Theme{theme.Default(), ansi16Theme()} {
+		model := NewModel(Options{Theme: th, Command: "test", Targets: []core.Target{
+			{ID: "api", RelPath: "api", Selected: true},
+			{ID: "web", RelPath: "web"},
+		}})
+		model.Cursor = 1
 
-	selected := selectedModel.renderTargetRow(0, selectedModel.Targets[0], 70)
-	if strings.Contains(selected, ansiBackgroundHex(primaryAccentHex)) {
-		t.Fatalf("selection should not paint the full row background:\n%q", selected)
-	}
-	if rowActiveStyle.GetBackground() != runnyTheme.bgFocus {
-		t.Fatalf("navigation highlight should use focus background")
-	}
-	if rowActiveSelectedStyle.GetBackground() != runnyTheme.bgFocus {
-		t.Fatalf("focused selected target should use navigation highlight")
-	}
-	if runnyTheme.bgFocus != runnyTheme.bgSelection {
-		t.Fatalf("navigation highlight should use purple selection background")
-	}
-	if strings.Contains(selected, "\x1b[4m") || strings.Contains(selected, ";4m") {
-		t.Fatalf("selected highlight should not use underline:\n%q", selected)
+		selected := model.renderTargetRow(0, model.Targets[0], 70)
+		if containsANSIBackground(selected) {
+			t.Fatalf("selection should not paint the row background:\n%q", selected)
+		}
+		current := model.renderTargetRow(1, model.Targets[1], 70)
+		if th.Painted() {
+			if !containsANSIBackground(current) || strings.Contains(current, "\x1b[7m") {
+				t.Fatalf("navigation highlight should paint the current row:\n%q", current)
+			}
+		} else if !strings.HasPrefix(current, sgrPrefix(th.Text.Selection)) {
+			t.Fatalf("navigation highlight should fill the current row with the selection style:\n%q", current)
+		}
+		if strings.Contains(selected, "\x1b[4m") || strings.Contains(selected, ";4m") {
+			t.Fatalf("selected highlight should not use underline:\n%q", selected)
+		}
 	}
 }
 
@@ -2736,7 +2736,7 @@ func TestTargetTreeUsesDisclosureChevrons(t *testing.T) {
 }
 
 func TestTargetRowsRenderIndependentCursorAndSelectionMarkers(t *testing.T) {
-	model := NewModel(Options{Command: "test", Targets: []core.Target{
+	model := NewModel(Options{Theme: ansi16Theme(), Command: "test", Targets: []core.Target{
 		{ID: "api", RelPath: "api", Selected: true},
 		{ID: "web", RelPath: "web", Selected: false},
 	}})
@@ -2744,10 +2744,10 @@ func TestTargetRowsRenderIndependentCursorAndSelectionMarkers(t *testing.T) {
 	selected := stripANSI(model.renderTargetRow(0, model.Targets[0], 70))
 	unselected := stripANSI(model.renderTargetRow(1, model.Targets[1], 70))
 
-	if !strings.Contains(selected, "› [●]") {
+	if !strings.Contains(selected, "› ◆") {
 		t.Fatalf("focused selected row should show cursor and selection independently:\n%s", selected)
 	}
-	if !strings.Contains(unselected, "  [ ]") || strings.Contains(unselected, "›") {
+	if !strings.Contains(unselected, "  ◇") || strings.Contains(unselected, "›") {
 		t.Fatalf("unfocused unselected row should show empty selection only:\n%s", unselected)
 	}
 }
@@ -2857,7 +2857,7 @@ func TestPaletteEnterNoMatchKeepsPaletteOpen(t *testing.T) {
 		t.Fatalf("run error = %q", model.RunError)
 	}
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"Command palette", "0 matches", "no palette command matches"} {
+	for _, want := range []string{"Command palette", "0 commands", "No command matches"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("palette no-match view should contain %q:\n%s", want, view)
 		}
@@ -2947,7 +2947,7 @@ func TestCancelSelectedRequiresConfirmationForMultipleActiveTargets(t *testing.T
 		t.Fatalf("x should wait for confirmation, calls = %d", run.cancelCalls)
 	}
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"Cancel selected", "2 selected active target(s)", "targets: api, web", "y/enter confirm", "n/esc cancel"} {
+	for _, want := range []string{"Cancel selected", "2 selected active targets will be cancelled.", "targets   api, web", "y Confirm", "n Keep running"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("selected cancellation confirmation should contain %q:\n%s", want, view)
 		}
@@ -3005,7 +3005,7 @@ func TestModelCommandPaletteConfirmsCancelAll(t *testing.T) {
 		t.Fatalf(":cancel-all should wait for confirmation before cancelling: %#v", model.Status)
 	}
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"Cancel all", "2 active target(s)", "breakdown: 1 running, 1 queued", "scope: running and queued targets only", "targets: api, web", "y/enter confirm", "n/esc cancel"} {
+	for _, want := range []string{"Cancel all", "2 active targets will be cancelled.", "breakdown 1 running, 1 queued", "scope     running and queued targets only", "targets   api, web", "y Confirm", "n Keep running"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("cancel-all confirmation should contain %q:\n%s", want, view)
 		}
@@ -3044,7 +3044,7 @@ func TestActiveTargetSummaryTruncatesLongLists(t *testing.T) {
 	if got := model.activeTargetSummary(80); got != "api, web, worker, +1 more" {
 		t.Fatalf("summary = %q", got)
 	}
-	if got := model.activeTargetSummary(10); !strings.HasSuffix(got, "~") {
+	if got := model.activeTargetSummary(10); !strings.HasSuffix(got, "…") {
 		t.Fatalf("short summary should truncate, got %q", got)
 	}
 }
@@ -3160,7 +3160,7 @@ func TestQuitConfirmationUsesTabSelectedButtons(t *testing.T) {
 	model.ConfirmQuitYes = true
 
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"Quit runny?", "Yes", "No"} {
+	for _, want := range []string{"Quit runny?", "Nothing is running.", "y Quit", "n Stay"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("quit confirmation should contain %q:\n%s", want, view)
 		}
@@ -3171,21 +3171,31 @@ func TestQuitConfirmationUsesTabSelectedButtons(t *testing.T) {
 		}
 	}
 	overlay := model.renderOverlay(120, 24)
-	if got := maxLineWidth(stripANSI(overlay)); got > 24 {
-		t.Fatalf("quit confirmation should fit content width, got %d:\n%s", got, stripANSI(overlay))
+	if got := maxLineWidth(stripANSI(overlay)); got > dialogMinWidth+theme.PanelChromeWidth {
+		t.Fatalf("quit confirmation should fit its content, got %d:\n%s", got, stripANSI(overlay))
 	}
-	if !strings.Contains(stripANSI(overlay), "│ [ Yes ]  [ No ] │") {
-		t.Fatalf("quit confirmation border should close around choices:\n%s", stripANSI(overlay))
+	// The buttons are centered under the message.
+	for _, line := range strings.Split(ansi.Strip(overlay), "\n") {
+		if !strings.Contains(line, "y Quit") {
+			continue
+		}
+		left := len(line) - len(strings.TrimLeft(line, " "))
+		right := len(line) - len(strings.TrimRight(line, " "))
+		if diff := left - right; diff < -1 || diff > 1 {
+			t.Fatalf("quit buttons should be centered, margins %d and %d:\n%s", left, right, stripANSI(overlay))
+		}
 	}
-	if strings.Contains(stripANSI(overlay), "─ Quit runny? ") {
-		t.Fatalf("quit confirmation title should not interrupt border:\n%s", stripANSI(overlay))
+	focused := model.th.Button("y Quit", theme.StateFocus, false)
+	if !strings.Contains(overlay, strings.TrimSuffix(focused, "\x1b[m")) {
+		t.Fatalf("quit confirmation should focus the selected choice: %q", overlay)
 	}
-	if dangerBorderStyle.GetForeground() != runnyTheme.error {
-		t.Fatalf("quit confirmation border should use error color")
+
+	running := model
+	running.Status["api"] = core.StatusRunning
+	if danger := stripANSI(running.renderOverlay(120, 24)); !strings.Contains(danger, "1 target is still running.") || !strings.Contains(danger, "They will be cancelled.") {
+		t.Fatalf("quit confirmation should warn about running targets:\n%s", danger)
 	}
-	if dangerChoiceStyle.GetBackground() != runnyTheme.error {
-		t.Fatalf("quit confirmation selected choice should use error background")
-	}
+	delete(running.Status, "api")
 
 	updated, cmd := updateKey(model, "tab")
 	model = updated
@@ -3255,12 +3265,12 @@ func TestViewUsesAltScreenAndTUIPanels(t *testing.T) {
 		t.Fatal("view should use alt screen")
 	}
 	plain := stripANSI(view.Content)
-	for _, want := range []string{"Keymap", ": run command", "ctrl+p palette", "H history", "q quit", "del/x cancel selected"} {
+	for _, want := range []string{"Keymap", ": run command", "ctrl+p palette", "1/2/3 switch view", "ctrl+c quit", "del/x cancel selected"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("view content should contain %q:\n%s", want, plain)
 		}
 	}
-	for _, want := range []string{"Runs and status", "spinner running", "◌ queued", "✕ failed", "– cancelled"} {
+	for _, want := range []string{"Runs and status", "spinner running", "◌ queued", "✗ failed", "⊘ cancelled"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("help should contain status legend %q:\n%s", want, plain)
 		}
@@ -3290,13 +3300,6 @@ func TestHelpBulkSelectionLabelFollowsFilter(t *testing.T) {
 	}
 }
 
-func TestTUIColorHonorsNoColor(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	if _, ok := tuiColor("#FFFFFF").(lipgloss.NoColor); !ok {
-		t.Fatalf("NO_COLOR should return lipgloss.NoColor, got %T", tuiColor("#FFFFFF"))
-	}
-}
-
 func TestOverlaysAreCenteredAndStyled(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model.ShowHelp = true
@@ -3308,8 +3311,8 @@ func TestOverlaysAreCenteredAndStyled(t *testing.T) {
 	}
 	keymapOffset := -1
 	for _, line := range strings.Split(plain, "\n") {
-		if strings.Contains(line, "╭─ Keymap") {
-			keymapOffset = strings.Index(line, "╭─ Keymap")
+		if strings.Contains(line, "Keymap") {
+			keymapOffset = strings.Index(line, "Keymap")
 			break
 		}
 	}
@@ -3324,7 +3327,7 @@ func TestOverlaysAreCenteredAndStyled(t *testing.T) {
 	model.ShowPalette = true
 	model.Palette = "hist"
 	palette := stripANSI(model.View().Content)
-	for _, want := range []string{"Command palette", ": hist", "history", "1 fuzzy match(es)", "enter history"} {
+	for _, want := range []string{"Command palette", ": hist", "history", "1 command"} {
 		if !strings.Contains(palette, want) {
 			t.Fatalf("palette overlay should contain %q:\n%s", want, palette)
 		}
@@ -3335,16 +3338,16 @@ func TestPaletteRowsShowMatchCountAndNoMatchGuidance(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model.ShowPalette = true
 	model.Palette = "run"
-	rows := stripANSI(strings.Join(model.paletteRows(), "\n"))
-	for _, want := range []string{"6 fuzzy match(es)", "enter run", "run", "rerun-failed"} {
+	rows := stripANSI(strings.Join(model.paletteRows(72), "\n"))
+	for _, want := range []string{": run", "rerun-failed", "run selected targets"} {
 		if !strings.Contains(rows, want) {
 			t.Fatalf("palette rows should contain %q:\n%s", want, rows)
 		}
 	}
 	model.Palette = ""
-	paletteRows := model.paletteRows()
+	paletteRows := model.paletteRows(72)
 	rows = stripANSI(strings.Join(paletteRows, "\n"))
-	if got, want := len(paletteRows), 3+len(paletteCommands); got != want {
+	if got, want := len(paletteRows), 2+len(paletteCommands); got != want {
 		t.Fatalf("palette rows = %d, want %d with every command:\n%s", got, want, rows)
 	}
 	for _, command := range paletteCommands {
@@ -3357,7 +3360,7 @@ func TestPaletteRowsShowMatchCountAndNoMatchGuidance(t *testing.T) {
 	}
 
 	model.Palette = "rf"
-	renderedRows := strings.Join(model.paletteRows(), "\n")
+	renderedRows := strings.Join(model.paletteRows(72), "\n")
 	if !strings.Contains(stripANSI(renderedRows), "rerun-failed") {
 		t.Fatalf("fuzzy palette rows should include rerun-failed:\n%s", stripANSI(renderedRows))
 	}
@@ -3365,15 +3368,9 @@ func TestPaletteRowsShowMatchCountAndNoMatchGuidance(t *testing.T) {
 		t.Fatalf("fuzzy palette rows should highlight matches:\n%s", renderedRows)
 	}
 
-	model.Palette = "workers"
-	rows = stripANSI(strings.Join(model.paletteRows(), "\n"))
-	if strings.Contains(rows, "enter workers N|auto") || !strings.Contains(rows, "enter command") {
-		t.Fatalf("argument placeholder command should show generic enter hint:\n%s", rows)
-	}
-
 	model.Palette = "zzzz"
-	rows = stripANSI(strings.Join(model.paletteRows(), "\n"))
-	for _, want := range []string{"0 matches", "ctrl+u clear", "no commands; backspace or ctrl+u to edit"} {
+	rows = stripANSI(strings.Join(model.paletteRows(72), "\n"))
+	for _, want := range []string{"No command matches", "backspace or ctrl+u to edit"} {
 		if !strings.Contains(rows, want) {
 			t.Fatalf("no-match palette rows should contain %q:\n%s", want, rows)
 		}
@@ -3405,7 +3402,7 @@ func TestOverlayPreservesMainPanelsBehindPopup(t *testing.T) {
 	if !strings.Contains(view, "Keymap") {
 		t.Fatalf("help overlay should render:\n%s", view)
 	}
-	for _, want := range []string{"Tasks", "showing"} {
+	for _, want := range []string{"runny", "❯ test"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("overlay should preserve background content %q:\n%s", want, view)
 		}
@@ -3415,24 +3412,20 @@ func TestOverlayPreservesMainPanelsBehindPopup(t *testing.T) {
 	}
 }
 
-func TestPaletteOverlayPreservesPanelBorderColumns(t *testing.T) {
+func TestPaletteOverlayKeepsEveryRowAtFullWidth(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model.ShowPalette = true
 	model, _ = updateWindowSize(model, 120, 33)
 
 	panelHeight, leftWidth, rightWidth := model.panelDimensions(120, 33)
-	overlay := model.renderOverlay(120, panelHeight)
-	backgroundLines := strings.Split(stripANSI(model.renderPanelArea(120, panelHeight, leftWidth, rightWidth)), "\n")
-	composedLines := strings.Split(stripANSI(placeOverlay(
-		model.renderPanelArea(120, panelHeight, leftWidth, rightWidth),
-		overlay,
-		120,
-	)), "\n")
-
-	for i := range backgroundLines {
-		want := lipgloss.Width(backgroundLines[i])
-		if got := lipgloss.Width(composedLines[i]); got != want {
-			t.Fatalf("panel border column changed on row %d: got width %d, want %d\n%s", i, got, want, strings.Join(composedLines, "\n"))
+	area := model.renderPanelArea(120, panelHeight, leftWidth, rightWidth)
+	composed := strings.Split(theme.Overlay(area, model.renderOverlay(120, panelHeight), 120), "\n")
+	if len(composed) != panelHeight {
+		t.Fatalf("composed rows = %d, want %d", len(composed), panelHeight)
+	}
+	for i, line := range composed {
+		if got := theme.Width(line); got != 120 {
+			t.Fatalf("row %d is %d cells wide, want 120\n%s", i, got, stripANSI(strings.Join(composed, "\n")))
 		}
 	}
 }
@@ -3453,8 +3446,8 @@ func TestOverlaysStayBoundedAtMinimumSize(t *testing.T) {
 		{name: "help", setup: func(m *Model) { m.ShowHelp = true }, want: "Keymap"},
 		{name: "history", setup: func(m *Model) { m.ShowHistory = true }, want: "History"},
 		{name: "palette", setup: func(m *Model) { m.ShowPalette = true }, want: "Command palette"},
-		{name: "options", setup: func(m *Model) { m.ShowOptions = true }, want: "Options · session"},
-		{name: "command", setup: func(m *Model) { m.openCommandOverlay() }, want: "Run command"},
+		{name: "options", setup: func(m *Model) { m.ShowOptions = true }, want: "SETTINGS"},
+		{name: "command", setup: func(m *Model) { m.openCommandOverlay() }, want: "❯ test"},
 		{name: "confirm", setup: func(m *Model) { m.ConfirmRun = true }, want: "Rerun failed"},
 	}
 	for _, tc := range cases {
@@ -3487,7 +3480,7 @@ func TestViewShowsMinimumSizeGate(t *testing.T) {
 		model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 		model, _ = updateWindowSize(model, size.width, size.height)
 		view := stripANSI(model.View().Content)
-		if !strings.Contains(view, "terminal too small") {
+		if !strings.Contains(view, "Terminal too small") {
 			t.Fatalf("%dx%d should show minimum-size gate:\n%s", size.width, size.height, view)
 		}
 		if got := maxLineWidth(view); got > size.width {
@@ -3525,11 +3518,11 @@ func TestViewBeautifulDashboardGolden(t *testing.T) {
 		t.Fatalf("max line width = %d, want <= 100\n%s", width, stripANSI(view.Content))
 	}
 
-	want, err := os.ReadFile("testdata/TestViewBeautifulDashboardGolden.golden")
+	got := stripANSI(view.Content)
+	want, err := readGolden("testdata/TestViewBeautifulDashboardGolden.golden", got)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := stripANSI(view.Content)
 	if got != strings.TrimRight(string(want), "\n") {
 		t.Fatalf("golden mismatch\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
@@ -3573,10 +3566,10 @@ func TestRunContextPersistsCommandScopeAndExecutionModeAtBreakpoints(t *testing.
 		width int
 		want  []string
 	}{
-		{width: 120, want: []string{"command: go test ./...", "targets: 2/3 selected", "mode: parallel", "workers: 2"}},
-		{width: 100, want: []string{"command: go test ./...", "targets: 2/3 selected", "mode: parallel", "workers: 2"}},
-		{width: 99, want: []string{"cmd: go test ./...", "2/3 selected", "parallel/2"}},
-		{width: 60, want: []string{"cmd: go test ./...", "2/3 selected", "parallel/2"}},
+		{width: 120, want: []string{"go test ./...", "2 of 3", "parallel", "workers 2", "fail-fast off"}},
+		{width: 100, want: []string{"go test ./...", "2 of 3", "parallel", "workers 2", "fail-fast off"}},
+		{width: 80, want: []string{"go test ./...", "2 of 3", "parallel", "workers 2"}},
+		{width: 60, want: []string{"go test ./...", "2 of 3", "parallel/2"}},
 	} {
 		t.Run(fmt.Sprintf("width_%d", test.width), func(t *testing.T) {
 			model := NewModel(Options{Command: "go test ./...", Workers: 2, Targets: []core.Target{
@@ -3585,10 +3578,10 @@ func TestRunContextPersistsCommandScopeAndExecutionModeAtBreakpoints(t *testing.
 				{ID: "web", RelPath: "web", Selected: true},
 			}})
 			model, _ = updateWindowSize(model, test.width, 24)
-			contextLine := stripANSI(strings.Split(model.View().Content, "\n")[0])
+			view := stripANSI(model.View().Content)
 			for _, want := range test.want {
-				if !strings.Contains(contextLine, want) {
-					t.Fatalf("%d-column context should contain %q:\n%s", test.width, want, contextLine)
+				if !strings.Contains(view, want) {
+					t.Fatalf("%d-column view should contain %q:\n%s", test.width, want, view)
 				}
 			}
 		})
@@ -3601,14 +3594,17 @@ func TestRunContextKeepsScopeVisibleWhenCommandIsLong(t *testing.T) {
 		{ID: "web", RelPath: "web", Selected: false},
 	}})
 	model, _ = updateWindowSize(model, 60, 24)
-	contextLine := stripANSI(strings.Split(model.View().Content, "\n")[0])
-	for _, want := range []string{"cmd:", "1/2 selected", "serial/1"} {
-		if !strings.Contains(contextLine, want) {
-			t.Fatalf("long command should preserve %q in context:\n%s", want, contextLine)
+	bar := stripANSI(commandBarView(model, 60))
+	for _, want := range []string{"very-long-command", "…", "serial/1"} {
+		if !strings.Contains(bar, want) {
+			t.Fatalf("long command should preserve %q in the command bar:\n%s", want, bar)
 		}
 	}
-	if got := lipgloss.Width(contextLine); got > 60 {
-		t.Fatalf("context width = %d, want <= 60:\n%s", got, contextLine)
+	if got := lipgloss.Width(bar); got > 60 || strings.Contains(bar, "\n") {
+		t.Fatalf("command bar = %d cells, want one row of at most 60:\n%s", got, bar)
+	}
+	if view := stripANSI(model.View().Content); !strings.Contains(view, "1 of 2") {
+		t.Fatalf("long command should keep the selection visible:\n%s", view)
 	}
 }
 
@@ -3633,7 +3629,7 @@ func TestOperatorLayoutUsesSinglePaneAtSixtyColumns(t *testing.T) {
 	model, _ = updateWindowSize(model, 60, 24)
 
 	tasks := stripANSI(model.View().Content)
-	if strings.Contains(tasks, "terminal too small") || !strings.Contains(tasks, "Tasks") || strings.Contains(tasks, "Output —") {
+	if strings.Contains(tasks, "Terminal too small") || !strings.Contains(tasks, "TARGETS") || strings.Contains(tasks, "OUTPUT") {
 		t.Fatalf("60-column tasks view should use one usable pane:\n%s", tasks)
 	}
 	if got := maxLineWidth(tasks); got > 60 {
@@ -3642,34 +3638,34 @@ func TestOperatorLayoutUsesSinglePaneAtSixtyColumns(t *testing.T) {
 
 	model, _ = updateSpecialKey(model, tea.KeyTab)
 	output := stripANSI(model.View().Content)
-	if !strings.Contains(output, "Output — api [RUN]") || strings.Contains(output, "╔═ Tasks") {
+	if !strings.Contains(output, "OUTPUT  api") || !strings.Contains(output, "live output") || strings.Contains(output, "TARGETS") {
 		t.Fatalf("Tab should switch 60-column view to Output:\n%s", output)
 	}
 
 	model, _ = updateWindowSize(model, 59, 24)
-	if view := stripANSI(model.View().Content); !strings.Contains(view, "need at least 60x20") {
+	if view := stripANSI(model.View().Content); !strings.Contains(view, "needs 60x20") {
 		t.Fatalf("59 columns should show minimum-size gate:\n%s", view)
 	}
 }
 
-func TestOperatorLayoutSplitsTasksAndOutputFortyTwoFiftyEight(t *testing.T) {
-	panelHeight, tasksWidth, outputWidth := panelDimensionsForInput(120, 32, 1)
+func TestOperatorLayoutSplitsTasksAndOutput(t *testing.T) {
+	panelHeight, tasksWidth, outputWidth := NewModel(Options{}).panelDimensions(120, 32)
 	if panelHeight <= 0 {
 		t.Fatalf("panel height = %d, want positive", panelHeight)
 	}
-	if tasksWidth != 50 || outputWidth != 66 {
-		t.Fatalf("panel widths = %d/%d, want 50/66 for 42/58 split", tasksWidth, outputWidth)
+	if tasksWidth != 55 || outputWidth != 63 {
+		t.Fatalf("panel widths = %d/%d, want 55/63 for the default 46/54 split", tasksWidth, outputWidth)
 	}
 }
 
 func TestOperatorLayoutBreakpointUsesSinglePaneBelowOneHundred(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model, _ = updateWindowSize(model, 99, 24)
-	if view := stripANSI(model.View().Content); strings.Contains(view, "Output —") {
+	if view := stripANSI(model.View().Content); strings.Contains(view, "OUTPUT") {
 		t.Fatalf("99 columns should use single-pane tasks view:\n%s", view)
 	}
 	model, _ = updateWindowSize(model, 100, 24)
-	if view := stripANSI(model.View().Content); !strings.Contains(view, "Output —") {
+	if view := stripANSI(model.View().Content); !strings.Contains(view, "OUTPUT") {
 		t.Fatalf("100 columns should restore split view:\n%s", view)
 	}
 }
@@ -3683,7 +3679,7 @@ func TestOutputPanelShowsOnlyCommandOutput(t *testing.T) {
 	view := model.renderLogPanel(72, 16)
 	rendered := strings.Join(view, "\n")
 	plain := stripANSI(rendered)
-	for _, want := range []string{"Output — api [FAIL] · follow:on · 2 lines", "ok line", "exit status 1"} {
+	for _, want := range []string{"OUTPUT  api", "failed", "2 lines · follow on", "ok line", "exit status 1"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("output panel should contain %q:\n%s", want, plain)
 		}
@@ -3837,12 +3833,12 @@ func TestPreviewOutputRangeShowsManualScroll(t *testing.T) {
 	model.outputViewport.SetYOffset(2)
 
 	view := stripANSI(strings.Join(model.renderLogPanel(52, 18), "\n"))
-	for _, want := range []string{"line-03", "line-18"} {
+	for _, want := range []string{"line-03", "line-17"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("output panel should contain %q:\n%s", want, view)
 		}
 	}
-	for _, unwanted := range []string{"Output (", "1 │", "3 │", "18 │", "line-01", "line-19"} {
+	for _, unwanted := range []string{"Output (", "1 │", "3 │", "18 │", "line-01", "line-18"} {
 		if strings.Contains(view, unwanted) {
 			t.Fatalf("output panel should not contain %q:\n%s", unwanted, view)
 		}
@@ -3860,12 +3856,12 @@ func TestPreviewTailShowsTailForCompletedLongLogs(t *testing.T) {
 	model.LogFollow = true
 
 	view := stripANSI(strings.Join(model.renderLogPanel(52, 18), "\n"))
-	for _, want := range []string{"line-05", "line-20"} {
+	for _, want := range []string{"line-06", "line-20"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("completed output tail should show tail %q:\n%s", want, view)
 		}
 	}
-	for _, unwanted := range []string{"Output (", "5 │ line-05", "line-01", "line-04"} {
+	for _, unwanted := range []string{"Output (", "5 │ line-05", "line-01", "line-05"} {
 		if strings.Contains(view, unwanted) {
 			t.Fatalf("completed output tail should not contain %q:\n%s", unwanted, view)
 		}
@@ -3882,14 +3878,14 @@ func TestRunningDashboardAndTaskActivityIndicators(t *testing.T) {
 	model.Status["api"] = core.StatusRunning
 	model.Status["web"] = core.StatusQueued
 	model.Status["worker"] = core.StatusFailed
-	dashboard := stripANSI(model.renderDashboard(120))
-	for _, want := range []string{"● 1 running", "◌ 1 queued", "✓ 0 ok", "× 1 failed", "follow:on"} {
+	dashboard := stripANSI(model.renderCounters(120))
+	for _, want := range []string{"1 running", "◌ 1 queued", "✗ 1 failed"} {
 		if !strings.Contains(dashboard, want) {
 			t.Fatalf("dashboard should show %q:\n%s", want, dashboard)
 		}
 	}
 	rows := stripANSI(strings.Join(model.renderDirectoryPanel(80, 12), "\n"))
-	for _, want := range []string{"[●]", "running", "queued", "failed"} {
+	for _, want := range []string{"◆", "running", "queued", "failed"} {
 		if !strings.Contains(rows, want) {
 			t.Fatalf("task rows should contain activity marker %q:\n%s", want, rows)
 		}
@@ -3901,24 +3897,21 @@ func TestStatusRailStructurePersistsAcrossLifecycle(t *testing.T) {
 		{ID: "api", RelPath: "api", Selected: true},
 		{ID: "web", RelPath: "web"},
 	}})
-	model, _ = updateWindowSize(model, 80, 24)
+	model, _ = updateWindowSize(model, 120, 24)
 
 	tests := []struct {
 		name    string
 		prepare func(*Model)
-		want    string
+		want    []string
 	}{
-		{
-			name: "initial",
-			want: "● 0 running · ◌ 0 queued · ✓ 0 ok · × 0 failed",
-		},
+		{name: "initial", want: []string{"1 of 2 selected", "ready"}},
 		{
 			name: "selection notice",
 			prepare: func(m *Model) {
 				m.Targets[1].Selected = true
 				m.Notice = "selected 2 target(s)"
 			},
-			want: "● 0 running · ◌ 0 queued · ✓ 0 ok · × 0 failed",
+			want: []string{"2 of 2 selected", "• selected 2 target(s)"},
 		},
 		{
 			name: "running notice",
@@ -3927,7 +3920,7 @@ func TestStatusRailStructurePersistsAcrossLifecycle(t *testing.T) {
 				m.Status["web"] = core.StatusQueued
 				m.Notice = "started 2 target(s)"
 			},
-			want: "● 1 running · ◌ 1 queued · ✓ 0 ok · × 0 failed",
+			want: []string{"1 running", "◌ 1 queued", "• started 2 target(s)"},
 		},
 		{
 			name: "complete warning",
@@ -3936,7 +3929,7 @@ func TestStatusRailStructurePersistsAcrossLifecycle(t *testing.T) {
 				m.Status["web"] = core.StatusFailed
 				m.Notice = "run complete: 1 ok, 1 failed, 0 cancelled"
 			},
-			want: "● 0 running · ◌ 0 queued · ✓ 1 ok · × 1 failed",
+			want: []string{"✓ 1 ok", "✗ 1 failed", "• run complete: 1 ok, 1 failed, 0 cancelled"},
 		},
 	}
 
@@ -3946,12 +3939,16 @@ func TestStatusRailStructurePersistsAcrossLifecycle(t *testing.T) {
 			if test.prepare != nil {
 				test.prepare(&current)
 			}
-			dashboard := stripANSI(current.renderDashboard(80))
-			if !strings.Contains(dashboard, test.want) {
-				t.Fatalf("status rail structure changed:\n%s", dashboard)
-			}
-			if got := maxLineWidth(dashboard); got > 80 {
-				t.Fatalf("status rail width = %d, want at most 80:\n%s", got, dashboard)
+			for _, width := range []int{120, 80} {
+				dashboard := stripANSI(current.renderCounters(width))
+				for _, want := range test.want {
+					if !strings.Contains(dashboard, want) {
+						t.Fatalf("status rail at %d columns should contain %q:\n%s", width, want, dashboard)
+					}
+				}
+				if got := maxLineWidth(dashboard); got > width {
+					t.Fatalf("status rail width = %d, want at most %d:\n%s", got, width, dashboard)
+				}
 			}
 		})
 	}
@@ -3968,9 +3965,9 @@ func TestDashboardShowsStatusCountsWithoutProgressChrome(t *testing.T) {
 		model.Status[target.ID] = core.StatusSucceeded
 	}
 
-	dashboard := stripANSI(model.renderDashboard(120))
-	if !strings.Contains(dashboard, "✓ 9 ok") || !strings.Contains(dashboard, "follow:on") {
-		t.Fatalf("dashboard should show status count and follow mode:\n%s", dashboard)
+	dashboard := stripANSI(model.renderCounters(120))
+	if !strings.Contains(dashboard, "✓ 9 ok") || !strings.Contains(dashboard, "ready") {
+		t.Fatalf("dashboard should show status count and run state:\n%s", dashboard)
 	}
 	if strings.Contains(dashboard, "%") || strings.Contains(dashboard, "progress") {
 		t.Fatalf("dashboard should omit progress chrome:\n%s", dashboard)
@@ -3984,7 +3981,7 @@ func TestDashboardShowsCompletedRunDuration(t *testing.T) {
 	model.RunStarted = started
 	model.RunEnded = started.Add(12*time.Second + 400*time.Millisecond)
 
-	dashboard := stripANSI(model.renderDashboard(80))
+	dashboard := stripANSI(model.renderCounters(80))
 	if !strings.Contains(dashboard, "· 12s") {
 		t.Fatalf("completed dashboard should show run duration:\n%s", dashboard)
 	}
@@ -4385,7 +4382,8 @@ func TestModelRunErrorsGuideNextAction(t *testing.T) {
 	if model.Focus != FocusCommand || !model.ShowCommand {
 		t.Fatalf("focus/overlay = %v/%t, want command overlay after empty run", model.Focus, model.ShowCommand)
 	}
-	if rendered := model.renderCommandOverlay(100, 20); !strings.Contains(stripANSI(rendered), "Run command") || model.commandCursor != 0 || strings.Contains(stripANSI(rendered), "<type command") {
+	// The suggestion list covers the counters row: the editor shows the error.
+	if rendered := commandBarView(model, 100); !strings.Contains(stripANSI(rendered), "command is empty") || model.commandCursor != 0 || strings.Contains(stripANSI(rendered), "<type command") {
 		t.Fatalf("empty run should open initialized command overlay:\n%s", stripANSI(rendered))
 	}
 
@@ -4409,13 +4407,13 @@ func TestModelRunErrorsGuideNextAction(t *testing.T) {
 	}
 }
 
-func TestStatusRailOnlyRendersErrors(t *testing.T) {
+func TestStatusRailRendersErrorsAndNotices(t *testing.T) {
 	model := NewModel(Options{Command: "test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
 	model, _ = updateWindowSize(model, 80, 24)
 	model.RunError = "command is empty; press : to edit"
 	view := model.View().Content
 	plain := stripANSI(view)
-	if !strings.Contains(plain, "ERROR command is empty; press : to edit") {
+	if !strings.Contains(plain, "✗ command is empty; press : to edit") {
 		t.Fatalf("error status missing:\n%s", plain)
 	}
 	if !strings.Contains(view, "\x1b[") {
@@ -4430,14 +4428,23 @@ func TestStatusRailOnlyRendersErrors(t *testing.T) {
 		"workers set to 2",
 		"selected 2 target(s)",
 		"started 2 target(s)",
-		"run complete: 0 ok, 1 failed, 0 cancelled · press R to rerun failed",
 		"run complete: 0 ok, 0 failed, 1 cancelled",
 	} {
 		model.Notice = notice
-		plain = stripANSI(model.View().Content)
-		if strings.Contains(plain, notice) || strings.Contains(plain, "INFO ") || strings.Contains(plain, "WARN ") {
-			t.Fatalf("action notice should stay hidden for %q:\n%s", notice, plain)
+		view = model.View().Content
+		plain = stripANSI(view)
+		if !strings.Contains(plain, "• "+notice) || strings.Contains(plain, "INFO ") || strings.Contains(plain, "WARN ") {
+			t.Fatalf("action notice %q should show in the status rail:\n%s", notice, plain)
 		}
+		if got := maxLineWidth(view); got > 80 {
+			t.Fatalf("notice view width = %d:\n%s", got, plain)
+		}
+	}
+
+	model.Notice = "ignored"
+	model.RunError = "boom"
+	if plain = stripANSI(model.View().Content); strings.Contains(plain, "ignored") || !strings.Contains(plain, "✗ boom") {
+		t.Fatalf("an error should take the place of the notice:\n%s", plain)
 	}
 }
 
@@ -4634,7 +4641,7 @@ func TestModelHistoryAndRerunFailed(t *testing.T) {
 		t.Fatal("R should open rerun confirmation")
 	}
 	confirmView := stripANSI(model.View().Content)
-	for _, want := range []string{"Rerun failed", "1 failed target(s)", "command: pnpm test", "targets: web", "y/enter confirm", "n/esc cancel"} {
+	for _, want := range []string{"Rerun failed", "1 failed target will run again.", "command   pnpm test", "targets   web", "y Rerun", "n Cancel"} {
 		if !strings.Contains(confirmView, want) {
 			t.Fatalf("rerun confirmation should contain %q:\n%s", want, confirmView)
 		}
@@ -4680,7 +4687,7 @@ func TestModelHistoryOverlayShowsProjectRuns(t *testing.T) {
 	})
 	model, _ = updateKey(model, "H")
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"Project runs 1", "WHEN", "go test"} {
+	for _, want := range []string{"Runs 1", "WHEN", "go test"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("history overlay should contain %q:\n%s", want, view)
 		}
@@ -4696,8 +4703,8 @@ func TestHistoryOverlayCanReuseProjectRunCommand(t *testing.T) {
 	if model.HistoryPos != 0 {
 		t.Fatalf("history pos = %d, want first project run", model.HistoryPos)
 	}
-	view := model.renderHistoryOverlay(120, 24)
-	if !strings.Contains(stripANSI(view), "›") || !strings.Contains(view, "\x1b[") {
+	view := historyView(model, 120, 24)
+	if !strings.Contains(stripANSI(view), "▌") || !strings.Contains(view, "\x1b[") {
 		t.Fatalf("selected project run should be highlighted:\n%s", view)
 	}
 	model, _ = updateKey(model, "r")
@@ -4737,9 +4744,9 @@ func TestHistoryOverlaySupportsFuzzySearch(t *testing.T) {
 		t.Fatal("/ should enable history search")
 	}
 	model = typeText(model, "pt")
-	view := model.renderHistoryOverlay(120, 24)
+	view := historyView(model, 120, 24)
 	plain := stripANSI(view)
-	for _, want := range []string{"/ pt", "Commands 1/3", "Project runs 1/2", "pnpm test"} {
+	for _, want := range []string{"/ pt", "Commands 1/3", "Runs 1/2", "pnpm test"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("history search should contain %q:\n%s", want, plain)
 		}
@@ -4781,7 +4788,7 @@ func TestHistoryEnterNoMatchKeepsOverlayOpen(t *testing.T) {
 		t.Fatalf("run error = %q", model.RunError)
 	}
 	view := stripANSI(model.View().Content)
-	for _, want := range []string{"History", "Commands 0", "No project runs match.", "ERROR no project run matches"} {
+	for _, want := range []string{"History", "Commands 0", "No project runs match.", "✗ no project run matches"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("history no-match view should contain %q:\n%s", want, view)
 		}
@@ -4803,16 +4810,16 @@ func TestHistoryTabsAreScannableAndHighlightSelection(t *testing.T) {
 		{Command: "sleep 10", Total: 1, Cancelled: 1},
 	}
 	model.ShowHistory = true
-	runs := model.renderHistoryOverlay(120, 24)
+	runs := historyView(model, 120, 24)
 	plain := stripANSI(runs)
-	for _, want := range []string{"Commands 2", "Project runs 3", "RESULT", "failed", "ok", "cancelled"} {
+	for _, want := range []string{"Commands 2", "Runs 3", "RESULT", "failed", "ok", "cancelled"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("run tab should contain %q:\n%s", want, plain)
 		}
 	}
 	model.HistoryTab = historyTabCommands
-	commands := model.renderHistoryOverlay(120, 24)
-	for _, want := range []string{"#   COMMAND", "› 2", "pnpm test"} {
+	commands := historyView(model, 120, 24)
+	for _, want := range []string{"COMMAND", "▌ 2", "pnpm test"} {
 		if !strings.Contains(stripANSI(commands), want) {
 			t.Fatalf("command tab should contain %q:\n%s", want, stripANSI(commands))
 		}
@@ -4895,13 +4902,13 @@ func TestHistoryResponsiveMasterDetailAndDrillDown(t *testing.T) {
 	if got := strings.Count(wide.View().Content, "\n") + 1; got != 40 {
 		t.Fatalf("wide history height = %d, want 40:\n%s", got, wideView)
 	}
-	for _, want := range []string{"Project runs 1", "Commands 0", "TARGETS", "Diagnostic", "services/web"} {
+	for _, want := range []string{"Runs 1", "Commands 0", "TARGETS", "DIAGNOSTIC", "services/web"} {
 		if !strings.Contains(wideView, want) {
 			t.Fatalf("wide history missing %q:\n%s", want, wideView)
 		}
 	}
 
-	standard, _ := updateWindowSize(base, 100, 30)
+	standard, _ := updateWindowSize(base, 99, 30)
 	standardView := stripANSI(standard.View().Content)
 	if strings.Contains(standardView, "services/web") {
 		t.Fatalf("standard list should hide target detail before drill-down:\n%s", standardView)
@@ -4955,11 +4962,11 @@ func TestHistoryDiagnosticOverlayGolden(t *testing.T) {
 		},
 	}}
 
-	wide := normalizeHistoryGolden(model.renderHistoryOverlay(120, 16))
+	wide := normalizeHistoryGolden(historyView(model, 120, 16))
 	model.HistoryDepth = historyDepthTargets
-	compact := normalizeHistoryGolden(model.renderHistoryOverlay(80, 11))
+	compact := normalizeHistoryGolden(historyView(model, 80, 11))
 	got := "wide:\n" + wide + "\n\ncompact:\n" + compact
-	want, err := os.ReadFile("testdata/TestHistoryDiagnosticOverlayGolden.golden")
+	want, err := readGolden("testdata/TestHistoryDiagnosticOverlayGolden.golden", got)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4978,10 +4985,11 @@ func TestHistoryDiagnosticOverlayGolden(t *testing.T) {
 }
 
 func TestHistoryOverlayKeepsDefaultBackgroundOutsideHighlights(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
-	rendered := renderHistoryRow("command  echo ok", 72)
-	if byteIndex := strings.Index(rendered, "\x1b[48;"); byteIndex >= 0 {
-		t.Fatalf("ordinary history row paints dark background at byte %d: %q", byteIndex, rendered)
+	model := NewModel(Options{})
+	cells := []string{"12:00", model.renderStatus(core.StatusSucceeded, "ok"), "1/1", "echo ok"}
+	rendered := model.th.TableRow(historyRunColumns, cells, 72, theme.StateNormal)
+	if containsANSIBackground(rendered) {
+		t.Fatalf("ordinary history row paints a background: %q", rendered)
 	}
 }
 
@@ -4996,14 +5004,14 @@ func TestHistoryDiagnosticWithoutColor(t *testing.T) {
 		return
 	}
 
-	model := NewModel(Options{Command: "echo ok", Targets: []core.Target{{ID: "web", RelPath: "web", Selected: true}}})
+	model := NewModel(Options{Theme: monochromeTheme(), Command: "echo ok", Targets: []core.Target{{ID: "web", RelPath: "web", Selected: true}}})
 	model.ShowHistory = true
 	model.RunHistory = []history.RunEntry{{
 		Command: "pnpm test", Total: 1, Failed: 1,
 		Targets: []history.TargetEntry{{ID: "web", RelPath: "web", Status: core.StatusFailed, ExitCode: 1}},
 	}}
-	rendered := model.renderHistoryOverlay(120, 16)
-	if strings.Contains(rendered, "\x1b[38;") || strings.Contains(rendered, "\x1b[48;") {
+	rendered := historyView(model, 120, 16)
+	if strings.Contains(rendered, "[38;") || strings.Contains(rendered, ";38;") || containsANSIBackground(rendered) {
 		t.Fatalf("no-color history contains color SGR: %q", rendered)
 	}
 	for _, want := range []string{"›", "1 failed", "web"} {
@@ -5053,7 +5061,7 @@ func TestHistoryRerunFailedConfirmsHistoricalCommandAndTargets(t *testing.T) {
 		t.Fatalf("command changed before confirmation = %q", model.Command)
 	}
 	confirm := stripANSI(model.View().Content)
-	for _, want := range []string{"Rerun failed", "1 failed target(s)", "command: pnpm test", "targets: services/web"} {
+	for _, want := range []string{"Rerun failed", "1 failed target will run again.", "command   pnpm test", "targets   services/web"} {
 		if !strings.Contains(confirm, want) {
 			t.Fatalf("historical confirmation missing %q:\n%s", want, confirm)
 		}
@@ -5099,12 +5107,12 @@ func TestHistoryLoadsPersistedTargetLogAsynchronously(t *testing.T) {
 	if model.HistoryDepth != historyDepthLogs || !model.HistoryLogLoading || cmd == nil {
 		t.Fatalf("log loading state = depth %v loading %v cmd %v", model.HistoryDepth, model.HistoryLogLoading, cmd != nil)
 	}
-	updated, _ := model.Update(cmd())
+	updated, _ := model.Update(commandMsg[historyLogLoadedMsg](cmd))
 	model = updated.(Model)
 	if model.HistoryLogLoading || model.HistoryLogError != "" || model.HistoryLog != "line one\nline two\n" {
 		t.Fatalf("loaded log = loading %v error %q content %q", model.HistoryLogLoading, model.HistoryLogError, model.HistoryLog)
 	}
-	if view := stripANSI(model.renderHistoryOverlay(100, 20)); !strings.Contains(view, "Logs · services/web") || !strings.Contains(view, "line two") {
+	if view := stripANSI(historyView(model, 100, 20)); !strings.Contains(view, "LOGS  services/web") || !strings.Contains(view, "line two") {
 		t.Fatalf("log viewport missing content:\n%s", view)
 	}
 	model, _ = updateKey(model, "a")
@@ -5153,7 +5161,7 @@ func TestHistoryLogWithoutPersistenceExplainsUnavailableOutput(t *testing.T) {
 	if cmd != nil || model.HistoryDepth != historyDepthLogs || model.HistoryLogError == "" {
 		t.Fatalf("unavailable state = depth %v error %q cmd %v", model.HistoryDepth, model.HistoryLogError, cmd != nil)
 	}
-	if view := stripANSI(model.renderHistoryOverlay(100, 20)); !strings.Contains(view, "--save-logs") {
+	if view := stripANSI(historyView(model, 100, 20)); !strings.Contains(view, "--save-logs") {
 		t.Fatalf("unavailable viewport should explain persistence:\n%s", view)
 	}
 }
@@ -5176,9 +5184,9 @@ func TestHistoryLogEmptyReadErrorAndBackStack(t *testing.T) {
 	model, _ = updateKey(model, "H")
 	model, _ = updateSpecialKey(model, tea.KeyEnter)
 	model, cmd := updateSpecialKey(model, tea.KeyEnter)
-	updated, _ := model.Update(cmd())
+	updated, _ := model.Update(commandMsg[historyLogLoadedMsg](cmd))
 	model = updated.(Model)
-	if view := stripANSI(model.renderHistoryOverlay(100, 20)); !strings.Contains(view, "(empty log)") {
+	if view := stripANSI(historyView(model, 100, 20)); !strings.Contains(view, "(empty log)") {
 		t.Fatalf("empty log state missing:\n%s", view)
 	}
 
@@ -5187,7 +5195,7 @@ func TestHistoryLogEmptyReadErrorAndBackStack(t *testing.T) {
 	}
 	model.HistoryDepth = historyDepthTargets
 	model, cmd = updateSpecialKey(model, tea.KeyEnter)
-	updated, _ = model.Update(cmd())
+	updated, _ = model.Update(commandMsg[historyLogLoadedMsg](cmd))
 	model = updated.(Model)
 	if model.HistoryLogError == "" || !strings.Contains(model.HistoryLogError, "logs unavailable") {
 		t.Fatalf("read error = %q", model.HistoryLogError)
@@ -5311,4 +5319,40 @@ func applyOneCmd(t *testing.T, model Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	}
 	updated, next := model.Update(msg)
 	return updated.(Model), next
+}
+
+func TestCountersKeepPillsWhenTheNoticeWouldBeCut(t *testing.T) {
+	model := NewModel(Options{Command: "go test", Targets: []core.Target{
+		{ID: "api", RelPath: "api", Selected: true},
+		{ID: "web", RelPath: "web", Selected: true},
+	}})
+	model.Status["api"] = core.StatusSucceeded
+	model.Status["web"] = core.StatusFailed
+	model.Notice = "run complete: 1 ok, 1 failed, 0 cancelled · press R to rerun failed"
+
+	narrow := stripANSI(model.renderCounters(60))
+	if strings.Contains(narrow, "…") || !strings.Contains(narrow, "✓ 1") || !strings.Contains(narrow, "✗ 1") {
+		t.Fatalf("a notice wider than the row should give way to the counters:\n%s", narrow)
+	}
+	model.Notice = "selected 2 target(s)"
+	if short := stripANSI(model.renderCounters(60)); !strings.Contains(short, "selected 2 target(s)") {
+		t.Fatalf("a notice that fits should stay visible:\n%s", short)
+	}
+}
+
+func TestHelpRowsFitTheModalAtEveryWidth(t *testing.T) {
+	for _, width := range []int{60, 70, 79, 80, 95, 96, 120} {
+		model := NewModel(Options{Command: "go test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+		model, _ = updateWindowSize(model, width, 40)
+		model, _ = updateKey(model, "?")
+		for _, line := range strings.Split(stripANSI(model.View().Content), "\n") {
+			// A cut binding ends with the ellipsis; the overflow notice starts with it.
+			if trimmed := strings.TrimSpace(line); strings.HasSuffix(trimmed, "…") && strings.Contains(trimmed, "next/prev") {
+				t.Fatalf("%d columns: keymap row is cut: %q", width, line)
+			}
+		}
+		if view := stripANSI(model.View().Content); !strings.Contains(view, "n/N next/prev match") {
+			t.Fatalf("%d columns: keymap should show whole bindings:\n%s", width, view)
+		}
+	}
 }

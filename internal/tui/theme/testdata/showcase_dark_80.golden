@@ -1,0 +1,124 @@
+ runny design system · dark theme, TrueColor, unicode
+
+Color tokens
+  fg · fg.muted · fg.subtle · border · border.focus · accent
+  success · warning · error · info ·  selection  ·  danger  · match
+
+Surfaces: card, well, raised, high, current row
+  card: bars and cards
+  well: output, details, inputs
+  raised: modals, keycaps, chips  faint text is lifted
+  high: resting buttons on a modal
+  current row of a list  muted text is lifted
+
+Typography
+  bold: titles, keys, statuses · faint: disabled · italic: placeholders
+  underline: active tab · reverse: cursor cell
+
+Symbols
+  ✓ success  ✗ failure  ⚠ warning  ↗ sent
+  ● running  ◌ queued  ○ idle  – skipped  ⊘ cancelled
+  › cursor  ◆ ◈ ◇ checkbox  ▸ ▾ fold  ❯ prompt  ▌ current  ● on  ○ off  ◇ locked
+  ↑ ↓ ↕ scroll  • all visible  … truncated  — empty  · separator
+
+Header / status bar
+ command: pnpm test · targets: 3/4 selected
+ ● 1 running · ◌ 1 queued · ✓ 2 ok · ✗ 1 failed · • workers set to 4   follow:on
+ ✗ no selected targets; press a to select all
+
+Screen header, progress, counters
+ runny   1 Run  2 History  3 Options                                ~/work/acme
+ ❯ pnpm test                                           parallel   workers auto
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ⠋ 1 running   ✓ 5 ok   ✗ 2 failed   ⊘ 1 cancelled   ◌ 2 queued       3s elapsed
+  meter: ▇▇     ▇▇▇▇▇  ▇▇▇▇▇▇  keycap:  enter   ?   value:  auto   ○ off
+ / pack
+ / re:[
+
+Panel: card with meta and aside, well
+  TARGETS  8 of 10           / filter      OUTPUT  apps/web   failed
+
+  a card on the surface                    a recessed well
+
+
+Panel: normal, focus
+  NORMAL                                   FOCUS
+  resting border, muted title              accent border, accent bold title
+
+
+Panel: disabled, error
+  DISABLED                                 ERROR
+  behind a modal                           destructive or failed
+
+
+Selectable list
+  TASKS
+  ◆ normal row
+▌ ◆ selected row (cursor)
+  ◈ partially checked row
+  ◇ disabled row
+  ◇ a row with a very long label that is truncated with an ellipsis because i…
+
+
+Table
+  HISTORY
+  TARGET                                                  STATUS          TIME
+  api                                                     ⠋ running         3s
+▌ web                                                     ✓ ok           640ms
+  worker                                                  ✗ failed          1s
+  docs                                                    ◌ queued           —
+  infra                                                   ⊘ cancelled        —
+  tools                                                   – skipped          —
+  site                                                    ○ idle             —
+
+
+Input: focus, selection, overflow, placeholder, error
+  FILTER                     FILTER                     FILTER
+  api                        services                   …ices/api/cm…
+
+  FILTER                     FILTER                     FILTER
+  type to filter             re:[                       locked
+
+
+Buttons: normal, focus, danger focus, disabled
+   Cancel    Confirm    Quit    Locked
+
+Tabs
+   1 Execution   2 Logging   3 Display
+
+Modal / confirm
+
+  Rerun failed                          Quit runny?
+
+  2 failed targets will run again.      3 targets are still running.
+  command pnpm test
+                                              y Quit    n Stay
+        y Rerun    n Cancel
+
+
+Toast / notification
+
+  ✓ Copied to clipboard      ↗ Copy request sent      ⚠ Nothing to copy
+
+
+Spinner / progress
+  spinner ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏
+  progress ━━━━━━━━━━────────────── 3/7
+
+Empty state
+  TASKS
+  No target directories found
+    runny executes inside child directories of current cwd
+    create directories or run from a project root
+
+
+Error message
+  ✗ command is empty; press : to edit
+  ⚠ 2 targets cancelled
+  ✓ run finished
+  • zoom enabled
+
+Help bar
+  :  Command   space  Select   tab  Output   ?  Help   q  Quit
+ SELECT   y  Copy   esc  Clear   pgup/pgdn  Scroll   ?  Help
+  up/down · j/k move    enter run selected    esc close

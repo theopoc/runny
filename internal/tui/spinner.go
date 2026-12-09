@@ -8,8 +8,6 @@ import (
 
 const spinnerInterval = 100 * time.Millisecond
 
-var spinnerFrames = [...]string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
 type spinnerTickMsg struct{}
 
 func spinnerTick() tea.Cmd {
@@ -18,6 +16,17 @@ func spinnerTick() tea.Cmd {
 	})
 }
 
-func spinnerFrame(frame int) string {
-	return spinnerFrames[frame%len(spinnerFrames)]
+// startSpinner starts the animation tick unless one is already running.
+func (m *Model) startSpinner() tea.Cmd {
+	if m.spinnerActive {
+		return nil
+	}
+	m.spinnerActive = true
+	return spinnerTick()
+}
+
+// spinning reports whether something on screen is animated: a run in
+// progress or a history log being loaded.
+func (m Model) spinning() bool {
+	return m.Running || m.HistoryLogLoading
 }

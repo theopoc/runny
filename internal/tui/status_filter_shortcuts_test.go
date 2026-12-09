@@ -96,7 +96,7 @@ func TestStatusFilterRenderingNamesTheActiveStatus(t *testing.T) {
 	model, _ = updateKey(model, "f")
 
 	rendered := stripANSI(strings.Join(model.renderDirectoryPanel(80, 10), "\n"))
-	if !strings.Contains(rendered, "filter: failed") {
+	if !strings.Contains(rendered, "failed only") {
 		t.Fatalf("status-filtered panel should name active status:\n%s", rendered)
 	}
 }
@@ -255,7 +255,7 @@ func TestOptionsShortcutMovesToUppercaseO(t *testing.T) {
 func TestStatusFilterShortcutsAreDiscoverable(t *testing.T) {
 	model := NewModel(Options{Targets: []core.Target{{ID: "api", RelPath: "api"}}})
 	help := strings.Join(model.helpRows(120), "\n")
-	for _, want := range []string{"f/r/o failed/running/ok", "O open/close"} {
+	for _, want := range []string{"f/r/o failed/running/ok", "3/O open"} {
 		if !strings.Contains(stripANSI(help), want) {
 			t.Fatalf("help should contain %q:\n%s", want, stripANSI(help))
 		}

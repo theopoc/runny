@@ -30,6 +30,8 @@ type keyMap struct {
 	FilterRunning key.Binding
 	FilterOK      key.Binding
 	History       key.Binding
+	HistoryView   key.Binding
+	OptionsView   key.Binding
 	Zoom          key.Binding
 	ToggleTarget  key.Binding
 	ToggleAll     key.Binding
@@ -70,6 +72,8 @@ func newKeyMap() keyMap {
 		FilterRunning: newBinding([]string{"r"}, "r", "filter running"),
 		FilterOK:      newBinding([]string{"o"}, "o", "filter ok"),
 		History:       newBinding([]string{"H"}, "H", "history"),
+		HistoryView:   newBinding([]string{"2"}, "1/2/3", "switch view"),
+		OptionsView:   newBinding([]string{"3"}, "3", "options"),
 		Zoom:          newBinding([]string{"z"}, "z", "maximize panel / split"),
 		ToggleTarget:  newBinding([]string{" ", "space"}, "space", "toggle select tree"),
 		ToggleAll:     newBinding([]string{"a"}, "a", "select/unselect all"),
