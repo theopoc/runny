@@ -5319,3 +5319,39 @@ func applyOneCmd(t *testing.T, model Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	updated, next := model.Update(msg)
 	return updated.(Model), next
 }
+
+func TestCountersKeepPillsWhenTheNoticeWouldBeCut(t *testing.T) {
+	model := NewModel(Options{Command: "go test", Targets: []core.Target{
+		{ID: "api", RelPath: "api", Selected: true},
+		{ID: "web", RelPath: "web", Selected: true},
+	}})
+	model.Status["api"] = core.StatusSucceeded
+	model.Status["web"] = core.StatusFailed
+	model.Notice = "run complete: 1 ok, 1 failed, 0 cancelled · press R to rerun failed"
+
+	narrow := stripANSI(model.renderCounters(60))
+	if strings.Contains(narrow, "…") || !strings.Contains(narrow, "✓ 1") || !strings.Contains(narrow, "✗ 1") {
+		t.Fatalf("a notice wider than the row should give way to the counters:\n%s", narrow)
+	}
+	model.Notice = "selected 2 target(s)"
+	if short := stripANSI(model.renderCounters(60)); !strings.Contains(short, "selected 2 target(s)") {
+		t.Fatalf("a notice that fits should stay visible:\n%s", short)
+	}
+}
+
+func TestHelpRowsFitTheModalAtEveryWidth(t *testing.T) {
+	for _, width := range []int{60, 70, 79, 80, 95, 96, 120} {
+		model := NewModel(Options{Command: "go test", Targets: []core.Target{{ID: "api", RelPath: "api", Selected: true}}})
+		model, _ = updateWindowSize(model, width, 40)
+		model, _ = updateKey(model, "?")
+		for _, line := range strings.Split(stripANSI(model.View().Content), "\n") {
+			// A cut binding ends with the ellipsis; the overflow notice starts with it.
+			if trimmed := strings.TrimSpace(line); strings.HasSuffix(trimmed, "…") && strings.Contains(trimmed, "next/prev") {
+				t.Fatalf("%d columns: keymap row is cut: %q", width, line)
+			}
+		}
+		if view := stripANSI(model.View().Content); !strings.Contains(view, "n/N next/prev match") {
+			t.Fatalf("%d columns: keymap should show whole bindings:\n%s", width, view)
+		}
+	}
+}

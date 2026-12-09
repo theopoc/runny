@@ -2411,8 +2411,13 @@ func (m Model) highlightFuzzyMatch(value string, query string) string {
 
 func (m Model) helpRows(width ...int) []string {
 	columns := 3
-	if len(width) > 0 && width[0] < helpThreeColumnWidth {
-		columns = 2
+	if len(width) > 0 {
+		switch {
+		case width[0] < helpTwoColumnWidth:
+			columns = 1
+		case width[0] < helpThreeColumnWidth:
+			columns = 2
+		}
 	}
 	sym := m.th.Sym
 	orKeys := " " + sym.Separator + " "
@@ -2529,8 +2534,10 @@ func (m Model) helpRows(width ...int) []string {
 	return rows
 }
 
-// Keymap layout: three columns of fixed-width cells on wide terminals.
+// Keymap layout: three columns of fixed-width cells on wide terminals, two
+// on standard ones, one where the modal is too narrow for two.
 const (
+	helpTwoColumnWidth   = 80
 	helpThreeColumnWidth = 96
 	helpCellWidth        = 28
 )

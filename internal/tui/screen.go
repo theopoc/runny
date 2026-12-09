@@ -66,6 +66,8 @@ func (m *Model) showHistoryView() {
 func (m *Model) showOptionsView() {
 	m.ShowHistory = false
 	m.ShowOptions = true
+	// The settings card shows notices: start without one from another view.
+	m.Notice = ""
 	m.normalizeOptionsSelection()
 }
 
@@ -489,11 +491,18 @@ func (m Model) renderCounters(width int) string {
 	if !fits(left) {
 		left = pills(true)
 	}
-	if !fits(left) {
-		// The message matters more than the counters it does not fit beside.
-		if notice {
-			return th.Fit(right, width)
+	if !fits(left) && notice {
+		// A whole message matters more than the counters it does not fit
+		// beside; a message that would be cut gives way to them.
+		if theme.Width(right)+theme.Space1 <= width {
+			return th.Fit(theme.Gap(theme.Space1)+right, width)
 		}
+		right = m.runStateLabel()
+		if left = pills(false); !fits(left) {
+			left = pills(true)
+		}
+	}
+	if !fits(left) {
 		return th.Fit(left, width)
 	}
 	return th.Between(left, right, width)
@@ -595,7 +604,11 @@ func (m Model) renderEmptyOutput(target core.Target, width, height int) []string
 		hint := th.Keycap("enter") + theme.Gap(theme.Space1) + th.Text.Subtle.Render("runs") + theme.Gap(theme.Space1) +
 			th.Text.Key.Render(th.Truncate(strings.TrimSpace(m.Command), max(8, width/3))) +
 			th.Text.Subtle.Render(fmt.Sprintf(" in %d %s", selected, plural(selected, "directory", "directories")))
-		if theme.Width(hint) > width {
+		switch {
+		case selected == 0:
+			// Nothing would run: point at the selection instead.
+			hint = th.Keycap("space") + theme.Gap(theme.Space1) + th.Text.Subtle.Render("selects a target to run")
+		case theme.Width(hint) > width:
 			hint = th.Keycap("enter") + theme.Gap(theme.Space1) + th.Text.Subtle.Render("runs the command")
 		}
 		lines = append(lines, hint)
