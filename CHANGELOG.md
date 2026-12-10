@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/theopoc/runny/compare/v0.11.0...v0.12.0) (2026-12-10)
+
+
+### Features
+
+* **tui:** add design system and Surface skin for every screen ([#127](https://github.com/theopoc/runny/issues/127)) ([39b4380](https://github.com/theopoc/runny/commit/39b4380eab1dd55207aa777312945009bdced510))
+
 ## [0.11.0](https://github.com/theopoc/runny/compare/v0.10.0...v0.11.0) (2026-10-23)
 
 
