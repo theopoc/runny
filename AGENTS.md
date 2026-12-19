@@ -13,8 +13,8 @@ Carry implementation and documentation tasks through to a pull request with pass
 3. Run focused tests during development, then `rtk go test ./...` and `rtk go build ./cmd/runny` before committing. Run the additional checks from the CI workflow relevant to the change; report any local check that could not run.
 4. For visible TUI changes, complete the Ghostty validation and screenshot workflow below. Finish terminal cleanup as soon as testing ends.
 5. Review the final diff, use the `commit` skill for a scoped Conventional Commit, push the branch, and create or update its PR using `gh` and `.github/PULL_REQUEST_TEMPLATE.md`. Follow the evidence requirements below.
-6. Wait for CI with `rtk gh pr checks <number> --watch --interval 10`. Inspect failing logs, fix failures caused by the change, rerun affected local checks, and push corrections. Repeat until all applicable checks pass on the latest PR commit. Pending checks, missing checks, and cancelled runs do not establish success; report external blockers explicitly when they prevent completion.
-7. Return the PR link, validation results, confirmed CI status, and screenshots for visible TUI changes. Leave merging to the user unless explicitly requested.
+6. Get CI green on the latest PR commit. Where the session offers Auto-fix (Claude Code desktop app), enable it on the PR in place of a watch loop: it wakes the agent on CI failures, merge conflicts, and review comments, so finish the turn without polling and report CI as pending. Elsewhere, wait for CI with `rtk gh pr checks <number> --watch --interval 10`. In both cases, inspect failing logs, fix failures caused by the change, rerun affected local checks, and push corrections until all applicable checks pass. Pending checks, missing checks, and cancelled runs do not establish success; report external blockers explicitly when they prevent completion.
+7. Return the PR link, validation results, CI status (confirmed, or pending under Auto-fix), and screenshots for visible TUI changes. Leave merging to the user unless explicitly requested.
 
 ## Build, Test, and Development Commands
 
